@@ -16,5 +16,6 @@ router.get('/my-scores/:year', authenticate, racesController.getMyRaceScores);
 router.get('/:raceId', racesController.getRaceById);
 router.get('/:raceId/results', racesController.getRaceResults);
 router.get('/:raceId/qualifying', racesController.getQualifyingResults);
+router.get('/:raceId/stats', racesController.getRaceStats);
 
 export default router;

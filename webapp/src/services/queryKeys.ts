@@ -33,6 +33,8 @@ export const queryKeys = {
     results: (raceId?: string) => ['raceResults', raceId] as const,
     qualifyingRoot: ['qualifyingResults'] as const,
     qualifying: (raceId?: string) => ['qualifyingResults', raceId] as const,
+    statsRoot: ['raceStats'] as const,
+    stats: (raceId?: string) => ['raceStats', raceId] as const,
     practiceRoot: ['practiceResults'] as const,
     practice: (raceId?: string, session?: string) => ['practiceResults', raceId, session] as const,
   },

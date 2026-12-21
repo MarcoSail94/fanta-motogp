@@ -7,6 +7,12 @@ import { RaceCancellationInput, summarizeRaceCancellations } from '../services/r
 import { withPublicPosition, withRiderAsRaced } from '../services/resultPositions';
 import { loadLeagueStandings } from '../services/standingsService';
 import { pickBestAndWorst } from '../services/roundRecapService';
+import {
+  buildCategoryRaceStats,
+  fantaRoundSummary,
+  RaceStatsResult,
+  standingsAfterRace,
+} from '../services/raceStatsService';
 
 const prisma = new PrismaClient();
 
@@ -457,5 +463,106 @@ export const getMyRaceScores = async (req: AuthRequest, res: Response) => {
   } catch (error) {
     console.error('Errore recupero punti utente:', error);
     res.status(500).json({ error: 'Errore nel recupero dei tuoi punti' });
+  }
+};
+
+// GET /api/races/:raceId/stats - Statistiche del GP per categoria e riepilogo Fanta
+export const getRaceStats = async (req: Request, res: Response) => {
+  const { raceId } = req.params;
+
+  try {
+    const race = await prisma.race.findUnique({
+      where: { id: raceId },
+      select: { id: true, name: true, season: true, round: true, gpDate: true },
+    });
+    if (!race) {
+      return res.status(404).json({ error: 'Gara non trovata' });
+    }
+
+    const results: RaceStatsResult[] = (await prisma.raceResult.findMany({
+      where: { raceId, session: { in: ['RACE', 'SPRINT', 'QUALIFYING'] } },
+      select: {
+        riderId: true, session: true, position: true, status: true, time: true, totalLaps: true, points: true,
+        category: true, team: true, number: true,
+        rider: { select: { name: true, number: true } },
+      },
+    })).map(result => ({
+      riderId: result.riderId,
+      name: result.rider.name.trim(),
+      number: result.number ?? result.rider.number,
+      team: result.team,
+      category: result.category,
+      session: result.session as RaceStatsResult['session'],
+      position: withPublicPosition(result).position,
+      status: result.status,
+      time: result.time,
+      totalLaps: result.totalLaps,
+      points: result.points,
+    }));
+
+    // Punti mondiali di gare e Sprint fino a questo GP (compreso) e fino a quello prima
+    const standingRows = await prisma.$queryRaw<Array<{
+      riderId: string; category: string; name: string; before: number; after: number; winsBefore: number; winsAfter: number;
+    }>>`
+      SELECT rr."riderId" AS "riderId", rr."category"::text AS category, r."name" AS name,
+             COALESCE(SUM(rr."points") FILTER (WHERE ra."gpDate" < ${race.gpDate}), 0)::int AS before,
+             COALESCE(SUM(rr."points"), 0)::int AS after,
+             COUNT(*) FILTER (WHERE rr."session" = 'RACE' AND rr."position" = 1 AND rr."status" = 'FINISHED' AND ra."gpDate" < ${race.gpDate})::int AS "winsBefore",
+             COUNT(*) FILTER (WHERE rr."session" = 'RACE' AND rr."position" = 1 AND rr."status" = 'FINISHED')::int AS "winsAfter"
+      FROM "RaceResult" rr
+      JOIN "Race" ra ON ra."id" = rr."raceId"
+      JOIN "Rider" r ON r."id" = rr."riderId"
+      WHERE ra."season" = ${race.season} AND ra."gpDate" <= ${race.gpDate} AND rr."session" IN ('RACE', 'SPRINT')
+      GROUP BY rr."riderId", rr."category", r."name"`;
+
+    const categories = Object.fromEntries(
+      ['MOTOGP', 'MOTO2', 'MOTO3'].map(category => {
+        const categoryResults = results.filter(result => result.category === category);
+        const hasRace = categoryResults.some(result => result.session === 'RACE');
+        return [category, hasRace
+          ? {
+              ...buildCategoryRaceStats(categoryResults),
+              standings: standingsAfterRace(
+                standingRows.filter(row => row.category === category).map(row => ({ ...row, name: row.name.trim() }))
+              ),
+            }
+          : null];
+      })
+    );
+
+    // Fanta della giornata, su tutte le leghe: le formazioni che hanno preso punti, comprese quelle
+    // ripetute in automatico (per molte squadre sono la maggioranza)
+    const [picks, lineups, chosenLineups, teamScores] = await Promise.all([
+      prisma.lineupRider.findMany({
+        where: { lineup: { raceId } },
+        select: { riderId: true, predictedPosition: true },
+      }),
+      prisma.raceLineup.count({ where: { raceId } }),
+      prisma.raceLineup.count({ where: { raceId, isFallback: false } }),
+      prisma.teamScore.findMany({ where: { raceId, session: 'RACE' }, select: { totalPoints: true, riderScores: true } }),
+    ]);
+    const finishByRider = new Map(
+      results
+        .filter(result => result.session === 'RACE')
+        .map(result => [result.riderId, result.status === 'FINISHED' ? result.position : null])
+    );
+    const fanta = fantaRoundSummary(
+      picks.map(pick => ({
+        predicted: pick.predictedPosition,
+        actual: finishByRider.get(pick.riderId) ?? null,
+      })),
+      lineups,
+      teamScores.map(score => score.totalPoints)
+    );
+
+    // Scelta migliore e peggiore della giornata tra tutti i piloti schierati, dai punteggi salvati
+    const { bestPick, worstPick } = pickBestAndWorst(teamScores.flatMap(score =>
+      Array.isArray(score.riderScores) ? score.riderScores : []
+    ));
+
+    res.json({ race, categories, fanta: { ...fanta, chosenLineups, bestPick, worstPick } });
+  } catch (error) {
+    console.error('Errore recupero statistiche gara:', error);
+    res.status(500).json({ error: 'Errore nel recupero delle statistiche della gara' });
   }
 };

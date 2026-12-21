@@ -2,7 +2,8 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { getAllRaces, getMyLeagues, getQualifyingResults, getRaceById, getRaceResults, triggerRaceDataRefresh } from '../services/api';
+import { getAllRaces, getMyLeagues, getQualifyingResults, getRaceById, getRaceResults, getRaceStats, triggerRaceDataRefresh } from '../services/api';
+import { RaceStatsPanel } from '../components/race/RaceStatsPanel';
 import { queryKeys } from '../services/queryKeys';
 import {
   Alert,
@@ -535,6 +536,13 @@ export default function RaceDetailPage() {
     enabled: !!raceId && !!raceData,
   });
 
+  // Statistiche del GP: si caricano solo quando si apre la scheda
+  const { data: raceStatsData, isLoading: loadingRaceStats } = useQuery({
+    queryKey: queryKeys.races.stats(raceId),
+    queryFn: () => getRaceStats(raceId!),
+    enabled: !!raceId && tabValue === 2,
+  });
+
   const { data: qualifyingData, isLoading: loadingQualifying } = useQuery({
     queryKey: queryKeys.races.qualifying(raceId),
     queryFn: () => getQualifyingResults(raceId!),
@@ -586,6 +594,7 @@ export default function RaceDetailPage() {
       queryClient.invalidateQueries({ queryKey: queryKeys.races.detail(raceId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.races.results(raceId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.races.qualifying(raceId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.races.stats(raceId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.races.practiceRoot });
     },
     onError: (error: any) => {
@@ -944,47 +953,26 @@ export default function RaceDetailPage() {
         </TabPanel>
 
         <TabPanel value={tabValue} index={2}>
-          <Grid container spacing={2}>
-            {CATEGORIES.map((category) => {
-              const raceResults = raceResultsData?.results?.RACE?.[category] || [];
-              const winner = raceResults.find((result: RaceResult) => result.position === 1);
-              const raceCancelled = isSessionCancelled(race, category, 'RACE');
-
-              return (
-                <Grid key={category} size={{ xs: 12, md: 4 }}>
-                  <Paper sx={{ p: 2, height: '100%' }}>
-                    <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 1 }}>
-                      <Typography fontWeight={900}>{categoryLabel(category)}</Typography>
-                      <Chip size="small" label={`${raceResults.length} piloti`} />
-                    </Stack>
-                    <Divider sx={{ mb: 1.5 }} />
-                    {winner ? (
-                      <Stack direction="row" spacing={1} alignItems="center">
-                        <WorkspacePremium sx={{ color: '#FFD700' }} />
-                        <Box sx={{ minWidth: 0 }}>
-                          <Typography fontWeight={800} noWrap>{winner.rider.name}</Typography>
-                          <Typography variant="caption" color="text.secondary">
-                            Vincitore gara, {winner.points || 0} pt
-                          </Typography>
-                        </Box>
-                      </Stack>
-                    ) : raceCancelled ? (
-                      <Stack direction="row" spacing={1} alignItems="center">
-                        <Block color="warning" />
-                        <Typography variant="body2" color="warning.main" fontWeight={700}>
-                          Gara annullata
-                        </Typography>
-                      </Stack>
-                    ) : (
-                      <Typography variant="body2" color="text.secondary">
-                        Statistiche disponibili dopo il caricamento risultati.
-                      </Typography>
-                    )}
-                  </Paper>
-                </Grid>
-              );
-            })}
-          </Grid>
+          <Box sx={{ mb: 2 }}>
+            <CategoryFilter
+              value={selectedCategory}
+              onChange={(value) => {
+                setSelectedCategory(value);
+                // La Sprint Qualifying esiste solo in MotoGP
+                if (value !== 'MOTOGP' && selectedSession === 'spq') setSelectedSession('qualifying');
+              }}
+            />
+          </Box>
+          {loadingRaceStats ? (
+            <Box display="flex" justifyContent="center" py={4}><CircularProgress /></Box>
+          ) : (
+            <RaceStatsPanel
+              category={selectedCategory}
+              stats={raceStatsData?.categories?.[selectedCategory] ?? null}
+              fanta={raceStatsData?.fanta ?? null}
+              cancelled={isSessionCancelled(race, selectedCategory, 'RACE')}
+            />
+          )}
         </TabPanel>
       </Card>
 

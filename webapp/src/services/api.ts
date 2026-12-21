@@ -174,6 +174,11 @@ export const getQualifyingResults = async (raceId: string) => {
   return response.data;
 };
 
+export const getRaceStats = async (raceId: string) => {
+  const response = await api.get(`/races/${raceId}/stats`);
+  return response.data;
+};
+
 export const getMyRaceScores = async (year: number) => {
   const response = await api.get(`/races/my-scores/${year}`);
   return response.data;
