@@ -49,6 +49,8 @@ interface Team {
   totalPoints?: number;
   remainingBudget: number;
   hasLineup?: boolean;
+  // false se la lega è ancora nella stagione precedente rispetto alla prossima gara
+  lineupOpen?: boolean;
 }
 
 const categoryColors = {
@@ -290,9 +292,11 @@ export default function TeamsPage() {
                       color="primary"
                       startIcon={<SportsMotorsports />}
                       onClick={() => nextRace && navigate(`/teams/${team.id}/lineup/${nextRace.id}`)}
-                      disabled={!nextRace}
+                      disabled={!nextRace || team.lineupOpen === false}
                     >
-                      {team.hasLineup ? 'Modifica Formazione' : 'Schiera Formazione'}
+                      {team.lineupOpen === false && nextRace
+                        ? `Mercato ${nextRace.season} non aperto`
+                        : team.hasLineup ? 'Modifica Formazione' : 'Schiera Formazione'}
                     </Button>
                   )}
                 </CardActions>

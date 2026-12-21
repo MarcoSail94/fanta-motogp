@@ -6,7 +6,7 @@ import { getTeamById, getLineup, setLineup, getRaceById, getRaceResults, getQual
 import { queryKeys } from '../services/queryKeys';
 import { useNotification } from '../contexts/NotificationContext';
 import {
-  Box, Typography, Grid, Paper, Button, Avatar, IconButton, InputBase,
+  Alert, Box, Typography, Grid, Paper, Button, Avatar, IconButton, InputBase,
   Chip, Stack, Card, CardActionArea, Skeleton, Tooltip, ToggleButton, ToggleButtonGroup
 } from '@mui/material';
 import { AccessTime, Add, CheckCircle, Remove, Save } from '@mui/icons-material';
@@ -287,6 +287,9 @@ export default function LineupPage() {
   };
 
   const race = raceData?.race;
+  // La rosa vale per la stagione in corso della lega: per una gara di un'altra stagione non si schiera
+  const leagueSeason: number | undefined = team?.league?.currentSeason;
+  const seasonMismatch = race && leagueSeason !== undefined && race.season !== leagueSeason;
   const deadline = race ? getLineupDeadlineDate(race) : null;
   const isClosed = deadline ? now >= deadline : false;
   const duplicateCount = riders.filter((r: any) =>
@@ -303,6 +306,14 @@ export default function LineupPage() {
         title="Schiera formazione"
         subtitle={`${team?.name} - ${raceData?.race?.name}`}
       />
+
+      {seasonMismatch && (
+        <Alert severity="info" sx={{ mb: 2 }}>
+          {race.season > leagueSeason!
+            ? `La lega è ancora nella stagione ${leagueSeason}: potrai schierare per il ${race.season} dopo l'archiviazione della stagione e il nuovo mercato.`
+            : `Questa gara è della stagione ${race.season}, già chiusa per la lega.`}
+        </Alert>
+      )}
 
       {/* Header Sticky */}
       <Paper className="liquid-glass-nav" sx={{
@@ -354,7 +365,7 @@ export default function LineupPage() {
         <Button 
           variant="contained" 
           startIcon={<Save />} 
-          disabled={!stats.valid || saveMutation.isPending}
+          disabled={!stats.valid || saveMutation.isPending || !!seasonMismatch}
           onClick={handleSaveLineup}
           sx={{ display: { xs: 'none', md: 'inline-flex' } }}
         >
@@ -471,7 +482,7 @@ export default function LineupPage() {
         actionLabel="Salva"
         loadingLabel="Salvataggio..."
         onAction={handleSaveLineup}
-        disabled={!stats.valid || saveMutation.isPending}
+        disabled={!stats.valid || saveMutation.isPending || !!seasonMismatch}
         loading={saveMutation.isPending}
       />
     </Box>

@@ -60,11 +60,14 @@ export default function HomePage() {
 
   const targetDate = nextRace ? getLineupDeadlineDate(nextRace) : null;
   const isLocked = targetDate ? new Date() >= targetDate : false;
+  // Squadre che possono già schierare per la prossima gara: una lega ancora nella stagione
+  // precedente deve prima archiviarla e rifare le rose
+  const openTeams = useMemo(() => teams.filter((team: any) => team.lineupOpen !== false), [teams]);
   const teamNeedingLineup = useMemo(
-    () => teams.find((team: any) => !team.hasLineup),
-    [teams]
+    () => openTeams.find((team: any) => !team.hasLineup),
+    [openTeams]
   );
-  const primaryTeam = teamNeedingLineup || teams[0];
+  const primaryTeam = teamNeedingLineup || openTeams[0];
   const bestLeaguePosition = useMemo(() => {
     const positions = leagues
       .map((league: any) => league.userPosition ?? league.position)
@@ -293,8 +296,14 @@ export default function HomePage() {
           <Grid size={{ xs: 6, md: 3 }}>
             <MetricTile
               label="Lineup"
-              value={nextRace ? teams.filter((team: any) => team.hasLineup).length : '-'}
-              helper={nextRace ? `su ${teams.length} per il round` : 'nessuna gara'}
+              value={nextRace && openTeams.length > 0 ? openTeams.filter((team: any) => team.hasLineup).length : '-'}
+              helper={
+                !nextRace
+                  ? 'nessuna gara'
+                  : openTeams.length > 0
+                  ? `su ${openTeams.length} per il round`
+                  : `mercato ${nextRace.season} non aperto`
+              }
               icon={<SportsScore />}
               tone={teamNeedingLineup ? 'warning' : 'success'}
             />
@@ -379,7 +388,8 @@ export default function HomePage() {
               {teams.length > 0 ? (
                 <Stack spacing={1.5}>
                   {teams.slice(0, 3).map((team: any) => {
-                    const needsLineup = !team.hasLineup && nextRace && !isLocked;
+                    const lineupOpen = team.lineupOpen !== false;
+                    const needsLineup = lineupOpen && !team.hasLineup && nextRace && !isLocked;
 
                     return (
                       <Box
@@ -408,13 +418,17 @@ export default function HomePage() {
                         </Stack>
 
                         <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mt: 1.5 }}>
-                          <Chip
-                            size="small"
-                            color={needsLineup ? 'warning' : 'success'}
-                            variant={needsLineup ? 'filled' : 'outlined'}
-                            label={needsLineup ? 'Lineup mancante' : 'Lineup ok'}
-                          />
-                          {nextRace && !isLocked && (
+                          {lineupOpen || !nextRace ? (
+                            <Chip
+                              size="small"
+                              color={needsLineup ? 'warning' : 'success'}
+                              variant={needsLineup ? 'filled' : 'outlined'}
+                              label={needsLineup ? 'Lineup mancante' : 'Lineup ok'}
+                            />
+                          ) : (
+                            <Chip size="small" variant="outlined" label={`Mercato ${nextRace.season} non aperto`} />
+                          )}
+                          {nextRace && !isLocked && lineupOpen && (
                             <Button
                               size="small"
                               variant={needsLineup ? 'contained' : 'outlined'}

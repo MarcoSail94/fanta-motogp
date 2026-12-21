@@ -46,9 +46,13 @@ export const getMyTeams = async (req: AuthRequest, res: Response) => {
           prisma.teamScore.aggregate({ where: seasonWhere, _sum: { totalPoints: true } }),
         ]);
 
+        // Si schiera solo per le gare della stagione in corso della lega: con il calendario nuovo
+        // già importato, una lega ancora nel 2026 deve prima archiviare e rifare le rose
+        const lineupOpen = !!upcomingRace && upcomingRace.season === team.league.currentSeason;
+
         let hasLineup = false;
         // Controlla se esiste uno schieramento per la prossima gara
-        if (upcomingRace) {
+        if (upcomingRace && lineupOpen) {
           const lineup = await prisma.raceLineup.findUnique({
             where: { teamId_raceId: { teamId: team.id, raceId: upcomingRace.id } },
           });
@@ -70,6 +74,7 @@ export const getMyTeams = async (req: AuthRequest, res: Response) => {
           remainingBudget,
           riderCount: team.riders.length,
           hasLineup,
+          lineupOpen,
         };
       })
     );
