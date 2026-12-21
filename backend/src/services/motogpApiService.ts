@@ -6,6 +6,7 @@ import { NOT_CLASSIFIED_POSITION_BASE, toPublicPosition } from './resultPosition
 import { pickQualifyingSessions, pickSprintQualifyingSession } from './qualifyingSessions';
 import { publishedCategoriesOf, ridersToDeactivate } from './riderRoster';
 import { isSeasonNotFoundError } from './calendarSeasons';
+import { buildSessionReport, DetailSession, resultDetails } from './sessionDetails';
 
 const prisma = new PrismaClient();
 
@@ -360,12 +361,14 @@ export class MotoGPApiService {
             const resultsResponse = await axios.get(`https://api.pulselive.motogp.com/motogp/v2/results/classifications?session=${raceSession.id}&test=false`);
             if (resultsResponse.data?.classification) {
               await this.saveRaceResults(raceId, category, resultsResponse.data.classification, SessionType.RACE);
+              await this.saveSessionReport(raceId, category, SessionType.RACE, raceSession, resultsResponse.data.records);
             }
           }
           if (sprintSession && sprintSession.status === 'FINISHED') {
             const resultsResponse = await axios.get(`https://api.pulselive.motogp.com/motogp/v2/results/classifications?session=${sprintSession.id}&test=false`);
             if (resultsResponse.data?.classification) {
               await this.saveRaceResults(raceId, category, resultsResponse.data.classification, SessionType.SPRINT);
+              await this.saveSessionReport(raceId, category, SessionType.SPRINT, sprintSession, resultsResponse.data.records);
             }
           }
           if (fp1Session && fp1Session.status === 'FINISHED') {
@@ -417,6 +420,7 @@ export class MotoGPApiService {
                 }
               }
               await this.saveRaceResults(raceId, category, finalClassification, SessionType.QUALIFYING);
+              await this.saveSessionReport(raceId, category, SessionType.QUALIFYING, q2Session, q2ResultsResponse.data.records);
             }
           }
         } catch (error) {
@@ -578,7 +582,8 @@ export class MotoGPApiService {
             return false;
         }
         
-        const q2Results = await this.fetchSessionResults(q2Session.id);
+        const q2Data = await this.fetchClassification(q2Session.id);
+        const q2Results = q2Data?.classification ?? null;
         const q1Results = await this.fetchSessionResults(q1Session.id);
         
         if (!q2Results || !q1Results) {
@@ -589,6 +594,7 @@ export class MotoGPApiService {
         const finalClassification = this.mergeQualifyingResults(q2Results, q1Results);
         
         await this.saveRaceResults(raceId, category, finalClassification, SessionType.QUALIFYING);
+        await this.saveSessionReport(raceId, category, SessionType.QUALIFYING, q2Session, q2Data?.records);
         console.log(`[OK] Risultati qualifiche (Q1+Q2) salvati per ${race.name} - ${category}`);
         return true;
     } catch (error) {
@@ -598,12 +604,45 @@ export class MotoGPApiService {
   }
 
   private async fetchSessionResults(sessionId: string): Promise<any[] | null> {
+      return (await this.fetchClassification(sessionId))?.classification ?? null;
+  }
+
+  // Classifica ufficiale con i record della sessione (giro più veloce, record della pista)
+  private async fetchClassification(sessionId: string): Promise<{ classification: any[]; records: any[] } | null> {
       try {
         const response = await axios.get(`https://api.pulselive.motogp.com/motogp/v2/results/classifications?session=${sessionId}&test=false`);
-        return response.data?.classification || null;
+        const classification = response.data?.classification;
+        return classification ? { classification, records: response.data?.records ?? [] } : null;
       } catch (error) {
         console.error(`Errore nel fetch dei risultati per la sessione ${sessionId}`, error);
         return null;
+      }
+  }
+
+  // Condizioni, giro più veloce e record della pista di una sessione; il giro più veloce di gara
+  // e Sprint si segna anche sul risultato del pilota. Non blocca mai il salvataggio dei risultati.
+  private async saveSessionReport(raceId: string, category: Category, sessionType: SessionType, apiSession: any, records: unknown) {
+      try {
+        const { fastestLapRiderApiId, ...report } = buildSessionReport(apiSession, records);
+        const fastestRider = fastestLapRiderApiId
+          ? await prisma.rider.findUnique({ where: { apiRiderId: fastestLapRiderApiId }, select: { id: true } })
+          : null;
+        const data = { ...report, fastestLapRiderId: fastestRider?.id ?? null };
+
+        await prisma.sessionReport.upsert({
+          where: { raceId_category_session: { raceId, category, session: sessionType } },
+          update: data,
+          create: { raceId, category, session: sessionType, ...data },
+        });
+
+        if (sessionType === SessionType.RACE || sessionType === SessionType.SPRINT) {
+          await prisma.raceResult.updateMany({ where: { raceId, category, session: sessionType }, data: { fastestLap: false } });
+          if (fastestRider) {
+            await prisma.raceResult.updateMany({ where: { raceId, session: sessionType, riderId: fastestRider.id }, data: { fastestLap: true } });
+          }
+        }
+      } catch (error) {
+        console.error(`[WARN] Report ${sessionType} - ${category} non salvato per la gara ${raceId}:`, error);
       }
   }
 
@@ -614,10 +653,13 @@ export class MotoGPApiService {
     }
 
     if (session.status === 'FINISHED') {
-      const results = await this.fetchSessionResults(session.id);
+      const data = await this.fetchClassification(session.id);
       
-      if (results) {
-        await this.saveRaceResults(race.id, category, results, sessionType);
+      if (data) {
+        await this.saveRaceResults(race.id, category, data.classification, sessionType);
+        if (sessionType === SessionType.RACE || sessionType === SessionType.SPRINT) {
+          await this.saveSessionReport(race.id, category, sessionType, session, data.records);
+        }
         console.log(`[OK] Risultati salvati per ${race.name} - ${category} - ${sessionType}`);
         return true;
       }
@@ -625,10 +667,13 @@ export class MotoGPApiService {
     // Caso 2: Sessione è una ripartenza (Gara 2, 3, ecc.) e si trova in stato NOT-STARTED
     else if (session.status === 'NOT-STARTED' && session.number > 1) {
       console.log(`[INFO] Trovata ripartenza (Gara ${session.number}) per ${race.name} in stato NOT-STARTED. Tento il fetch dei risultati...`);
-      const results = await this.fetchSessionResults(session.id);
+      const data = await this.fetchClassification(session.id);
       
-      if (results) {
-        await this.saveRaceResults(race.id, category, results, sessionType);
+      if (data) {
+        await this.saveRaceResults(race.id, category, data.classification, sessionType);
+        if (sessionType === SessionType.RACE || sessionType === SessionType.SPRINT) {
+          await this.saveSessionReport(race.id, category, sessionType, session, data.records);
+        }
         console.log(`[OK] Risultati salvati per Gara ${session.number} di ${race.name} - ${category} - ${sessionType}`);
         return true;
       } else {
@@ -764,6 +809,9 @@ export class MotoGPApiService {
         team: result.team_name || rider.team,
         number: result.rider?.number ?? rider.number,
         position: finalPosition, // Usiamo la posizione calcolata!
+        // Distacchi e velocità della classifica ufficiale; la pole è il 1° della qualifica
+        ...resultDetails(result, session as DetailSession),
+        polePosition: session === SessionType.QUALIFYING && finalPosition === 1,
         points: result.points || 0,
         status,
         time: result.time || null,

@@ -24,6 +24,7 @@ import {
   Remove,
   SportsScore,
   Speed,
+  Timer,
   TrendingUp,
   WarningAmber,
   WorkspacePremium,
@@ -48,7 +49,58 @@ export interface CategoryRaceStats {
   retirements: Array<{ riderId: string; name: string; status: string; laps: number | null; raceLaps: number | null; grid: number | null }>;
   weekend: Array<{ riderId: string; name: string; sprint: number | null; race: number | null; points: number }>;
   standings: Array<{ position: number; previousPosition: number | null; riderId: string; name: string; points: number; gained: number }>;
+  conditions?: {
+    race: SessionReport | null;
+    sprint: SessionReport | null;
+    qualifying: SessionReport | null;
+  };
 }
+
+export interface SessionReport {
+  track: string | null;
+  weather: string | null;
+  airTemp: number | null;
+  groundTemp: number | null;
+  humidity: number | null;
+  fastestLapRider: { id: string; name: string } | null;
+  fastestLapTime: string | null;
+  fastestLapNumber: number | null;
+  fastestLapSpeed: number | null;
+  fastestLapIsRecord: boolean;
+  circuitRecordRider: string | null;
+  circuitRecordTime: string | null;
+  circuitRecordSpeed: number | null;
+  circuitRecordYear: number | null;
+}
+
+const WEATHER_LABELS: Record<string, string> = {
+  Clear: 'Sereno',
+  Sunny: 'Soleggiato',
+  'Partly-Cloudy': 'Parzialmente nuvoloso',
+  Cloudy: 'Nuvoloso',
+  Overcast: 'Coperto',
+  Rain: 'Pioggia',
+  'Light-Rain': 'Pioggia leggera',
+  'Heavy-Rain': 'Pioggia forte',
+  Showers: 'Rovesci',
+};
+
+const weatherText = (weather: string | null) => (weather ? WEATHER_LABELS[weather] ?? weather.replace(/-/g, ' ') : null);
+
+const trackText = (track: string | null) =>
+  track === 'Dry' ? 'pista asciutta' : track === 'Wet' ? 'pista bagnata' : track ? `pista ${track.toLowerCase()}` : null;
+
+const conditionsLine = (report: SessionReport) =>
+  [
+    [weatherText(report.weather), trackText(report.track)].filter(Boolean).join(', '),
+    report.airTemp !== null ? `aria ${report.airTemp}°` : null,
+    report.groundTemp !== null ? `asfalto ${report.groundTemp}°` : null,
+    report.humidity !== null ? `umidità ${report.humidity}%` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+const speedText = (speed: number | null) => (speed !== null ? `${speed.toLocaleString('it-IT', { maximumFractionDigits: 1 })} km/h` : null);
 
 export interface FantaRound {
   lineups: number;
@@ -142,6 +194,76 @@ function PositionChange({ position, previous }: { position: number; previous: nu
       {up ? <ArrowDropUp /> : <ArrowDropDown />}
       <Typography variant="caption" fontWeight={800} color="text.primary">{Math.abs(change)}</Typography>
     </Stack>
+  );
+}
+
+function ConditionsCard({ conditions }: { conditions: NonNullable<CategoryRaceStats['conditions']> }) {
+  const { race, sprint, qualifying } = conditions;
+  if (!race && !sprint && !qualifying) return null;
+  const record = race ?? qualifying ?? sprint;
+
+  const blocks: Array<{ title: string; body: ReactNode }> = [];
+  if (race) blocks.push({ title: 'Gara', body: <Typography variant="body2">{conditionsLine(race) || '–'}</Typography> });
+  if (sprint) blocks.push({ title: 'Sprint', body: <Typography variant="body2">{conditionsLine(sprint) || '–'}</Typography> });
+  if (race?.fastestLapTime) {
+    blocks.push({
+      title: 'Giro più veloce',
+      body: (
+        <Stack spacing={0.25}>
+          {race.fastestLapRider ? <RiderLink riderId={race.fastestLapRider.id} name={race.fastestLapRider.name} /> : null}
+          <Typography variant="body2" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+            {race.fastestLapTime}
+            {race.fastestLapNumber !== null ? ` al giro ${race.fastestLapNumber}` : ''}
+            {race.fastestLapSpeed !== null ? ` · ${speedText(race.fastestLapSpeed)}` : ''}
+          </Typography>
+          {race.fastestLapIsRecord && (
+            <Typography variant="caption" sx={{ color: '#b388ff', fontWeight: 800 }}>Nuovo record in gara</Typography>
+          )}
+        </Stack>
+      ),
+    });
+  }
+  if (qualifying?.fastestLapTime) {
+    blocks.push({
+      title: 'Pole',
+      body: (
+        <Stack spacing={0.25}>
+          {qualifying.fastestLapRider ? <RiderLink riderId={qualifying.fastestLapRider.id} name={qualifying.fastestLapRider.name} /> : null}
+          <Typography variant="body2" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+            {qualifying.fastestLapTime}
+            {qualifying.fastestLapSpeed !== null ? ` · ${speedText(qualifying.fastestLapSpeed)}` : ''}
+          </Typography>
+        </Stack>
+      ),
+    });
+  }
+  if (record?.circuitRecordTime) {
+    blocks.push({
+      title: 'Record della pista',
+      body: (
+        <Stack spacing={0.25}>
+          <Typography variant="body2" fontWeight={800}>{record.circuitRecordRider ?? '–'}</Typography>
+          <Typography variant="body2" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+            {record.circuitRecordTime}{record.circuitRecordYear ? ` (${record.circuitRecordYear})` : ''}
+          </Typography>
+        </Stack>
+      ),
+    });
+  }
+
+  return (
+    <StatCard title="Pista e tempi" icon={<Timer sx={{ color: '#b388ff' }} />}>
+      <Grid container spacing={2}>
+        {blocks.map(block => (
+          <Grid key={block.title} size={{ xs: 12, sm: 6, md: blocks.length <= 4 ? 12 / blocks.length : 'grow' }}>
+            <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 800, display: 'block', mb: 0.25 }}>
+              {block.title}
+            </Typography>
+            {block.body}
+          </Grid>
+        ))}
+      </Grid>
+    </StatCard>
   );
 }
 
@@ -241,6 +363,12 @@ export function RaceStatsPanel({
                 </Typography>
               </StatCard>
             </Grid>
+
+            {stats.conditions && (stats.conditions.race || stats.conditions.sprint || stats.conditions.qualifying) && (
+              <Grid size={{ xs: 12 }}>
+                <ConditionsCard conditions={stats.conditions} />
+              </Grid>
+            )}
 
             <Grid size={{ xs: 12, md: 6 }}>
               <StatCard title="Rimonte e cadute" icon={<TrendingUp color="primary" />}>

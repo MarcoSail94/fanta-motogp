@@ -16,6 +16,9 @@ export interface RaceStatsResult {
   time: string | null;
   totalLaps: number | null;
   points: number;
+  // Distacco ufficiale dal vincitore, quando è stato salvato dalla classifica
+  gapFirst?: number | null;
+  lapsBehind?: number | null;
 }
 
 // "40:09.249", "1:02:09.249" → secondi
@@ -72,7 +75,10 @@ export const buildCategoryRaceStats = (results: readonly RaceStatsResult[]): Cat
     })
     .map(result => {
       const finish = finishOf(result)!;
-      const lapsDown = raceLaps !== null && result.totalLaps !== null ? raceLaps - result.totalLaps : 0;
+      const officialGap = result.gapFirst !== null && result.gapFirst !== undefined && result.lapsBehind === 0;
+      const lapsDown = result.lapsBehind !== null && result.lapsBehind !== undefined
+        ? result.lapsBehind
+        : raceLaps !== null && result.totalLaps !== null ? raceLaps - result.totalLaps : 0;
       const time = parseRaceTime(result.time);
       return {
         position: finish,
@@ -81,7 +87,11 @@ export const buildCategoryRaceStats = (results: readonly RaceStatsResult[]): Cat
         number: result.number,
         team: result.team,
         grid: gridByRider.get(result.riderId) ?? null,
-        gapSeconds: finish === 1 || lapsDown > 0 || time === null || winnerTime === null
+        gapSeconds: finish === 1 || lapsDown > 0
+          ? null
+          : officialGap
+          ? Math.round(result.gapFirst! * 1000) / 1000
+          : time === null || winnerTime === null
           ? null
           : Math.round((time - winnerTime) * 1000) / 1000,
         lapsDown: lapsDown > 0 ? lapsDown : null,

@@ -63,6 +63,7 @@ model Rider {
   raceResults     RaceResult[]
   lineupRiders    LineupRider[]
   exclusiveLeagues LeagueRider[]
+  fastestLapReports SessionReport[]
 }
 
 model Team {
@@ -181,6 +182,34 @@ model Race {
   lineups       RaceLineup[]
   leagueRaces   League[]
   cancellations RaceCancellation[]
+  sessionReports SessionReport[]
+}
+
+// Condizioni e record di una sessione (gara, Sprint, qualifica) per categoria
+model SessionReport {
+  id                 String      @id @default(uuid())
+  raceId             String
+  race               Race        @relation(fields: [raceId], references: [id], onDelete: Cascade)
+  category           Category
+  session            SessionType
+  track              String?     // Dry, Wet
+  weather            String?     // Clear, Partly-Cloudy, Rain...
+  airTemp            Int?
+  groundTemp         Int?
+  humidity           Int?
+  fastestLapRiderId  String?
+  fastestLapRider    Rider?      @relation(fields: [fastestLapRiderId], references: [id], onDelete: SetNull)
+  fastestLapTime     String?
+  fastestLapNumber   Int?
+  fastestLapSpeed    Float?
+  fastestLapIsRecord Boolean     @default(false)
+  circuitRecordRider String?
+  circuitRecordTime  String?
+  circuitRecordSpeed Float?
+  circuitRecordYear  Int?
+  updatedAt          DateTime    @updatedAt
+
+  @@unique([raceId, category, session])
 }
 
 // Sessione annullata dall'organizzazione (es. maltempo): l'API la espone con status CANCELLED
@@ -251,6 +280,12 @@ model RaceResult {
   category      Category
   team          String?
   number        Int?
+
+  // Dettagli della classifica ufficiale
+  gapFirst      Float?    // secondi dal vincitore (gara e Sprint)
+  lapsBehind    Int?      // giri di ritardo dal vincitore (gara e Sprint)
+  averageSpeed  Float?    // km/h (gara e Sprint)
+  topSpeed      Float?    // km/h (prove e qualifiche)
 
   // Aggiunta chiave unica per evitare duplicati
   @@unique([raceId, riderId, session])

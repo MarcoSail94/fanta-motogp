@@ -94,6 +94,15 @@ describe('buildCategoryRaceStats', () => {
     ]);
   });
 
+  it('prefers the official gap when it was saved', () => {
+    const official = buildCategoryRaceStats([
+      row('a', 'RACE', 1, { time: '40:00.000', gapFirst: 0, lapsBehind: 0 }),
+      row('b', 'RACE', 2, { time: '40:05.000', gapFirst: 4.987, lapsBehind: 0 }),
+      row('c', 'RACE', 3, { time: '40:00.000', gapFirst: 0, lapsBehind: 1 })
+    ]);
+    expect(official.podium.map(entry => [entry.gapSeconds, entry.lapsDown])).toEqual([[null, null], [4.987, null], [null, 1]]);
+  });
+
   it('marks a finisher a lap down instead of giving a time gap', () => {
     const lapped = buildCategoryRaceStats([
       row('a', 'RACE', 1, { time: '40:00.000' }),

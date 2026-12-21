@@ -40,7 +40,7 @@ const result = (round, session, position, extra = {}) => ({
 
 // Tre GP: vittoria partendo dalla pole, terzo partendo sesto, ritiro partendo secondo
 const weekend = [
-  result(1, 'QUALIFYING', 1), result(1, 'SPRINT', 1, { points: 12 }), result(1, 'RACE', 1, { points: 25 }),
+  result(1, 'QUALIFYING', 1), result(1, 'SPRINT', 1, { points: 12 }), result(1, 'RACE', 1, { points: 25, fastestLap: true }),
   result(2, 'QUALIFYING', 6), result(2, 'SPRINT', 4, { points: 7 }), result(2, 'RACE', 3, { points: 16 }),
   result(3, 'QUALIFYING', 2), result(3, 'SPRINT', null), result(3, 'RACE', null)
 ];
@@ -65,6 +65,7 @@ describe('summarizeSeason', () => {
     // gara 1: 1 → 1 (0), gara 2: 6 → 3 (+3); la gara 3 non conta (ritirato)
     expect(stats.avgPositionsGained).toBe(1.5);
     expect(stats.poles).toBe(1);
+    expect(stats.fastestLaps).toBe(1);
     expect(stats.frontRows).toBe(2);
     expect(stats.avgQualifying).toBe(3);
   });

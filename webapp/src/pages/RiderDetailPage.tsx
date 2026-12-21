@@ -45,6 +45,7 @@ interface SeasonStats {
   bestFinish: number | null;
   poles: number;
   frontRows: number;
+  fastestLaps?: number;
   avgQualifying: number | null;
   avgPositionsGained: number | null;
 }
@@ -299,7 +300,7 @@ export default function RiderDetailPage() {
               <MetricTile
                 label="Pole"
                 value={stats.poles}
-                helper={`${stats.frontRows} in prima fila`}
+                helper={`${stats.frontRows} in prima fila${stats.fastestLaps ? ` · ${stats.fastestLaps} ${stats.fastestLaps === 1 ? 'giro veloce' : 'giri veloci'}` : ''}`}
                 icon={<Timer />}
                 tone="info"
               />

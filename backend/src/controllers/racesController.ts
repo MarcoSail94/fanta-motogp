@@ -483,7 +483,7 @@ export const getRaceStats = async (req: Request, res: Response) => {
       where: { raceId, session: { in: ['RACE', 'SPRINT', 'QUALIFYING'] } },
       select: {
         riderId: true, session: true, position: true, status: true, time: true, totalLaps: true, points: true,
-        category: true, team: true, number: true,
+        category: true, team: true, number: true, gapFirst: true, lapsBehind: true,
         rider: { select: { name: true, number: true } },
       },
     })).map(result => ({
@@ -498,7 +498,21 @@ export const getRaceStats = async (req: Request, res: Response) => {
       time: result.time,
       totalLaps: result.totalLaps,
       points: result.points,
+      gapFirst: result.gapFirst,
+      lapsBehind: result.lapsBehind,
     }));
+
+    // Condizioni, giro più veloce e record della pista di gara, Sprint e qualifica
+    const reports = await prisma.sessionReport.findMany({
+      where: { raceId },
+      include: { fastestLapRider: { select: { id: true, name: true } } },
+    });
+    const reportFor = (category: string, session: string) => {
+      const report = reports.find(item => item.category === category && item.session === session);
+      if (!report) return null;
+      const { id, raceId: _raceId, category: _category, session: _session, updatedAt, fastestLapRiderId, fastestLapRider, ...rest } = report;
+      return { ...rest, fastestLapRider: fastestLapRider ? { id: fastestLapRider.id, name: fastestLapRider.name.trim() } : null };
+    };
 
     // Punti mondiali di gare e Sprint fino a questo GP (compreso) e fino a quello prima
     const standingRows = await prisma.$queryRaw<Array<{
@@ -522,6 +536,11 @@ export const getRaceStats = async (req: Request, res: Response) => {
         return [category, hasRace
           ? {
               ...buildCategoryRaceStats(categoryResults),
+              conditions: {
+                race: reportFor(category, 'RACE'),
+                sprint: reportFor(category, 'SPRINT'),
+                qualifying: reportFor(category, 'QUALIFYING'),
+              },
               standings: standingsAfterRace(
                 standingRows.filter(row => row.category === category).map(row => ({ ...row, name: row.name.trim() }))
               ),

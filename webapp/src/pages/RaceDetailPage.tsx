@@ -40,6 +40,7 @@ import {
   Typography,
   useMediaQuery,
   useTheme,
+  Tooltip,
 } from '@mui/material';
 import {
   Block,
@@ -91,6 +92,36 @@ interface RaceResult {
     time: string;
     number?: number;
   };
+  gapFirst?: number | null;
+  lapsBehind?: number | null;
+  averageSpeed?: number | null;
+  topSpeed?: number | null;
+  fastestLap?: boolean;
+}
+
+const FASTEST_LAP_COLOR = '#b388ff';
+
+// Gara e Sprint: il vincitore ha il tempo totale, gli altri il distacco ufficiale ("+2,200", "+1 giro")
+function raceTimeText(result: RaceResult) {
+  if (result.position !== 1 && result.status === 'FINISHED') {
+    if (result.lapsBehind) return `+${result.lapsBehind} ${result.lapsBehind === 1 ? 'giro' : 'giri'}`;
+    if (typeof result.gapFirst === 'number') {
+      return `+${result.gapFirst.toLocaleString('it-IT', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}`;
+    }
+  }
+  return result.time || result.gap || '-';
+}
+
+function resultTimeText(result: RaceResult, raceOrSprint: boolean) {
+  return raceOrSprint ? raceTimeText(result) : result.bestLap?.time || result.time || '-';
+}
+
+function FastestLapMark() {
+  return (
+    <Tooltip title="Giro più veloce">
+      <Timer aria-label="Giro più veloce" sx={{ fontSize: 16, color: FASTEST_LAP_COLOR, flexShrink: 0 }} />
+    </Tooltip>
+  );
 }
 
 const CATEGORIES: Category[] = ['MOTOGP', 'MOTO2', 'MOTO3'];
@@ -412,11 +443,14 @@ function MobileResultCard({
             {result.rider.number}
           </Avatar>
           <Box sx={{ flexGrow: 1, minWidth: 0 }}>
-            <Typography variant="body2" fontWeight={800} noWrap>
-              {result.rider.name}
-            </Typography>
+            <Stack direction="row" spacing={0.5} alignItems="center" sx={{ minWidth: 0 }}>
+              <Typography variant="body2" fontWeight={800} noWrap>
+                {result.rider.name}
+              </Typography>
+              {showPoints && result.fastestLap && <FastestLapMark />}
+            </Stack>
             <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block', lineHeight: 1.2 }}>
-              {result.rider.team} · {result.time || result.gap || result.bestLap?.time || '-'}
+              {result.rider.team} · {resultTimeText(result, showPoints)}
               {showPoints ? ` · ${result.totalLaps || '-'} giri` : ''}
             </Typography>
           </Box>
@@ -460,7 +494,7 @@ function MobileResultCard({
                 {showPoints ? 'Tempo/Gap' : 'Giro veloce'}
               </Typography>
               <Typography variant="body2" fontWeight={700}>
-                {result.time || result.gap || result.bestLap?.time || '-'}
+                {resultTimeText(result, showPoints)}
               </Typography>
             </Grid>
             <Grid size={{ xs: 6 }}>
@@ -479,6 +513,16 @@ function MobileResultCard({
                 </Typography>
               </Grid>
             )}
+            {(showPoints ? result.averageSpeed : result.topSpeed) ? (
+              <Grid size={{ xs: 6 }}>
+                <Typography variant="caption" color="text.secondary">
+                  {showPoints ? 'Velocità media' : 'Velocità massima'}
+                </Typography>
+                <Typography variant="body2" fontWeight={700}>
+                  {(showPoints ? result.averageSpeed! : result.topSpeed!).toLocaleString('it-IT', { maximumFractionDigits: 1 })} km/h
+                </Typography>
+              </Grid>
+            ) : null}
             <Grid size={{ xs: 6 }}>
               <Typography variant="caption" color="text.secondary">Numero</Typography>
               <Typography variant="body2" fontWeight={700}>
@@ -852,6 +896,7 @@ export default function RaceDetailPage() {
                                 {result.rider.number}
                               </Avatar>
                               <Typography fontWeight={800}>{result.rider.name}</Typography>
+                              {isRaceOrSprint(selectedSession) && result.fastestLap && <FastestLapMark />}
                             </Stack>
                           </TableCell>
                           <TableCell>
@@ -861,7 +906,7 @@ export default function RaceDetailPage() {
                           </TableCell>
                           {isRaceOrSprint(selectedSession) ? (
                             <>
-                              <TableCell align="right">{result.time || result.gap || '-'}</TableCell>
+                              <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>{raceTimeText(result)}</TableCell>
                               <TableCell align="right">{result.totalLaps || '-'}</TableCell>
                               <TableCell align="right">
                                 <Typography fontWeight={900} color="primary.main">

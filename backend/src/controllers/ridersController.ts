@@ -279,7 +279,7 @@ export const getRiderStats = async (req: Request, res: Response) => {
     const allResults = (await prisma.raceResult.findMany({
       where: { riderId, session: { in: ['RACE', 'SPRINT', 'QUALIFYING'] } },
       select: {
-        session: true, position: true, status: true, points: true, category: true, team: true,
+        session: true, position: true, status: true, points: true, category: true, team: true, fastestLap: true,
         race: { select: { id: true, name: true, round: true, season: true, gpDate: true } },
       },
       orderBy: { race: { gpDate: 'asc' } },

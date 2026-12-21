@@ -10,6 +10,7 @@ export interface StatsResult {
   points: number;
   category: string;
   team: string | null;
+  fastestLap?: boolean;
   race: {
     id: string;
     name: string;
@@ -33,6 +34,7 @@ export interface SeasonStats {
   bestFinish: number | null;
   poles: number;
   frontRows: number;
+  fastestLaps: number;
   avgQualifying: number | null;
   avgPositionsGained: number | null;
 }
@@ -85,6 +87,7 @@ export const summarizeSeason = (results: readonly StatsResult[]): SeasonStats =>
     bestFinish: finishes.length > 0 ? Math.min(...finishes) : null,
     poles: qualifying.filter(result => result.position === 1).length,
     frontRows: qualifying.filter(result => result.position !== null && result.position <= 3).length,
+    fastestLaps: races.filter(result => result.fastestLap === true).length,
     avgQualifying: average(qualifying.map(result => result.position).filter((p): p is number => p !== null)),
     avgPositionsGained: average(gained),
   };
