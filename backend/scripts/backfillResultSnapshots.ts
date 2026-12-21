@@ -23,8 +23,9 @@ const getJson = async (url: string, attempts = 3): Promise<any> => {
       const response = await axios.get(url, { timeout: 20000 });
       await delay(150);
       return response.data;
-    } catch (error) {
-      if (attempt >= attempts) throw error;
+    } catch (error: any) {
+      // Un 404 non si risolve riprovando
+      if (attempt >= attempts || error?.response?.status === 404) throw error;
       await delay(1000 * attempt);
     }
   }
@@ -32,8 +33,15 @@ const getJson = async (url: string, attempts = 3): Promise<any> => {
 
 // Pilota (UUID API) → come correva in questo evento, dalle classifiche di tutte le sessioni
 const loadEventSnapshots = async (apiEventId: string) => {
-  const event = await getJson(`${API}/v1/events/${apiEventId}`);
-  const resultsEventUuid = event?.['results-api-event-uuid'] ?? apiEventId;
+  // Le gare importate con l'id dell'API dei risultati (es. quelle del 2025) non esistono
+  // tra gli eventi del calendario: in quel caso l'id si usa così com'è, come fa l'app
+  let resultsEventUuid = apiEventId;
+  try {
+    const event = await getJson(`${API}/v1/events/${apiEventId}`);
+    resultsEventUuid = event?.['results-api-event-uuid'] ?? apiEventId;
+  } catch (error: any) {
+    if (error?.response?.status !== 404) throw error;
+  }
   const snapshots = new Map<string, AsRaced>();
 
   for (const [categoryUuid, category] of Object.entries(CATEGORY_MAPPING)) {
