@@ -12,22 +12,32 @@ export default function RiderSyncManager() {
 
   const syncRidersMutation = useMutation({
     mutationFn: syncRiders,
-    onSuccess: () => {
-      notify('Sincronizzazione piloti avviata in background.', 'success');
+    onSuccess: (data) => {
+      notify(data?.message || 'Piloti sincronizzati.', 'success');
       queryClient.invalidateQueries({ queryKey: queryKeys.riders.all });
       queryClient.invalidateQueries({ queryKey: queryKeys.riders.list });
     },
-    onError: () => notify('Errore durante la sincronizzazione dei piloti.', 'error'),
+    onError: (error: any) => notify(
+      error?.code === 'ECONNABORTED'
+        ? 'Il server sta ancora sincronizzando i piloti: ricontrolla tra un minuto.'
+        : error?.response?.data?.error || 'Errore durante la sincronizzazione dei piloti.',
+      error?.code === 'ECONNABORTED' ? 'warning' : 'error'
+    ),
   });
 
   const syncCalendarMutation = useMutation({
     mutationFn: () => syncCalendar(),
-    onSuccess: () => {
-      notify('Sincronizzazione calendario avviata in background.', 'success');
+    onSuccess: (data) => {
+      notify(data?.message || 'Calendario sincronizzato.', 'success');
       queryClient.invalidateQueries({ queryKey: queryKeys.races.allRoot });
       queryClient.invalidateQueries({ queryKey: queryKeys.races.upcoming });
     },
-    onError: () => notify('Errore durante la sincronizzazione del calendario.', 'error'),
+    onError: (error: any) => notify(
+      error?.code === 'ECONNABORTED'
+        ? 'Il server sta ancora sincronizzando il calendario: ricontrolla tra un minuto.'
+        : error?.response?.data?.error || 'Errore durante la sincronizzazione del calendario.',
+      error?.code === 'ECONNABORTED' ? 'warning' : 'error'
+    ),
   });
 
   return (

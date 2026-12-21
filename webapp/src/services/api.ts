@@ -11,6 +11,10 @@ const api = axios.create({
   },
 });
 
+// Operazioni lunghe dell'admin (sincronizzazioni, archiviazione): durano decine di secondi,
+// ben oltre l'attesa standard, e il server le porta a termine anche se il browser smette di aspettare
+const LONG_OPERATION_TIMEOUT = 120000;
+
 // Interceptor per aggiungere il token di autenticazione
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('authToken');
@@ -111,7 +115,7 @@ export const archiveLeagueSeason = async (
   leagueId: string,
   data: { startDate?: string; endDate?: string }
 ) => {
-  const response = await api.post(`/leagues/${leagueId}/archive-season`, data);
+  const response = await api.post(`/leagues/${leagueId}/archive-season`, data, { timeout: LONG_OPERATION_TIMEOUT });
   return response.data;
 };
 
@@ -234,18 +238,18 @@ export const getSyncStatus = async () => {
 };
 
 export const syncRiders = async () => {
-  const response = await api.post('/sync/riders');
+  const response = await api.post('/sync/riders', undefined, { timeout: LONG_OPERATION_TIMEOUT });
   return response.data;
 };
 
 // Senza anno il backend sincronizza la stagione in corso e, se già pubblicata, la successiva
 export const syncCalendar = async (year?: number) => {
-  const response = await api.post('/sync/calendar', year ? { year } : {});
+  const response = await api.post('/sync/calendar', year ? { year } : {}, { timeout: LONG_OPERATION_TIMEOUT });
   return response.data;
 };
 
 export const syncRaceResults = async (raceId: string) => {
-  const response = await api.post(`/sync/race-results/${raceId}`);
+  const response = await api.post(`/sync/race-results/${raceId}`, undefined, { timeout: LONG_OPERATION_TIMEOUT });
   return response.data;
 };
 
