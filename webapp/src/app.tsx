@@ -196,6 +196,16 @@ function MainLayout() {
                <Typography variant="h6" color="primary" sx={{ flexGrow: 1, fontWeight: 800, fontStyle: 'italic' }}>
                  Fanta MotoGP
                </Typography>
+               {/* Su mobile la barra in basso ha solo le 5 voci principali: l'accesso Admin sta qui */}
+               {user?.isAdmin && (
+                 <IconButton
+                   aria-label="Admin"
+                   onClick={() => navigate('/admin')}
+                   color={activePath === '/admin' ? 'primary' : 'default'}
+                 >
+                   <AdminPanelSettings />
+                 </IconButton>
+               )}
                <IconButton onClick={() => navigate('/profile')}>
                   <Avatar sx={{ width: 32, height: 32, bgcolor: 'secondary.main', fontSize: 14 }}>
                     {user?.username?.charAt(0).toUpperCase()}
