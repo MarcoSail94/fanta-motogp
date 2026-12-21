@@ -103,16 +103,25 @@ async function backfillResultSnapshots() {
       console.log(`${race.season} ${race.name}: ${changes.length} risultati da correggere${moved.length ? ` (categoria: ${moved.join(', ')})` : ''}`);
 
       if (!dryRun) {
+        // Una scrittura per gruppo di valori uguali (in pratica una per pilota), non una per
+        // risultato: ogni giro fino al database remoto costa, e una gara ha centinaia di risultati
+        const groups = new Map<string, { data: AsRaced; ids: string[] }>();
         for (const { result, asRaced } of changes) {
-          await prisma.raceResult.update({
-            where: { id: result.id },
-            data: {
-              category: asRaced.category,
-              team: asRaced.team ?? result.team,
-              number: asRaced.number ?? result.number,
-            },
-          });
+          const data: AsRaced = {
+            category: asRaced.category,
+            team: asRaced.team ?? result.team,
+            number: asRaced.number ?? result.number,
+          };
+          const key = JSON.stringify(data);
+          const group = groups.get(key) ?? { data, ids: [] };
+          group.ids.push(result.id);
+          groups.set(key, group);
         }
+        await prisma.$transaction(
+          [...groups.values()].map(({ data, ids }) =>
+            prisma.raceResult.updateMany({ where: { id: { in: ids } }, data })
+          )
+        );
       }
       changedResults += changes.length;
     } catch (error: any) {
