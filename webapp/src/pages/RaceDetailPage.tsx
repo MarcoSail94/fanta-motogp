@@ -66,7 +66,11 @@ import { useAuth } from '../contexts/AuthContext';
 import { useNotification } from '../contexts/NotificationContext';
 
 type Category = 'MOTOGP' | 'MOTO2' | 'MOTO3';
-type RaceSession = 'race' | 'sprint' | 'qualifying' | 'fp1' | 'fp2' | 'pr';
+type RaceSession = 'race' | 'sprint' | 'qualifying' | 'fp1' | 'fp2' | 'fp3' | 'pr' | 'spq';
+type PracticeSession = 'fp1' | 'fp2' | 'fp3' | 'pr' | 'spq';
+
+// Dal 2027 il weekend ha FP3 e Sprint Qualifying al posto della Practice (PR)
+const FORMAT_2027_SEASON = 2027;
 
 interface RaceResult {
   rider: {
@@ -95,16 +99,38 @@ const SESSION_TYPES: Record<RaceSession, SessionType> = {
   qualifying: 'QUALIFYING',
   fp1: 'FP1',
   fp2: 'FP2',
+  fp3: 'FP3',
   pr: 'PR',
+  spq: 'SPRINT_QUALIFYING',
 };
-const SESSION_OPTIONS: Array<{ value: RaceSession; label: string; icon?: ReactNode; sprintOnly?: boolean }> = [
+
+const PRACTICE_SESSIONS: PracticeSession[] = ['fp1', 'fp2', 'fp3', 'pr', 'spq'];
+const isPracticeSession = (session: RaceSession): session is PracticeSession =>
+  (PRACTICE_SESSIONS as RaceSession[]).includes(session);
+interface SessionOption {
+  value: RaceSession;
+  label: string;
+  icon?: ReactNode;
+  sprintOnly?: boolean;
+  motogpOnly?: boolean;
+  // Formato del weekend in cui esiste la sessione: fino al 2026 o dal 2027
+  format?: 'until2026' | 'from2027';
+}
+
+// In ordine inverso rispetto al weekend: prima le sessioni più recenti
+const SESSION_OPTIONS: SessionOption[] = [
   { value: 'race', label: 'Gara', icon: <SportsScore fontSize="small" /> },
   { value: 'sprint', label: 'Sprint', icon: <Speed fontSize="small" />, sprintOnly: true },
   { value: 'qualifying', label: 'Qualifiche', icon: <Timer fontSize="small" /> },
-  { value: 'pr', label: 'PR' },
+  { value: 'fp3', label: 'FP3', format: 'from2027' },
+  { value: 'spq', label: 'Sprint Q', format: 'from2027', sprintOnly: true, motogpOnly: true },
+  { value: 'pr', label: 'PR', format: 'until2026' },
   { value: 'fp2', label: 'FP2' },
   { value: 'fp1', label: 'FP1' },
 ];
+
+const isSessionInFormat = (option: SessionOption, season: number) =>
+  !option.format || (option.format === 'from2027' ? season >= FORMAT_2027_SEASON : season < FORMAT_2027_SEASON);
 
 const categoryColors: Record<Category, string> = {
   MOTOGP: '#E60023',
@@ -217,18 +243,26 @@ function SessionFilter({
   value,
   onChange,
   hasSprint,
+  season,
+  category,
 }: {
   value: RaceSession;
   onChange: (value: RaceSession) => void;
   hasSprint: boolean;
+  season: number;
+  category: Category;
 }) {
-  const options = SESSION_OPTIONS.filter((option) => !option.sprintOnly || hasSprint);
+  const options = SESSION_OPTIONS.filter((option) =>
+    (!option.sprintOnly || hasSprint) &&
+    (!option.motogpOnly || category === 'MOTOGP') &&
+    isSessionInFormat(option, season)
+  );
 
   return (
     <Box
       sx={{
         display: 'grid',
-        gridTemplateColumns: { xs: 'repeat(3, minmax(0, 1fr))', sm: 'repeat(6, minmax(0, 1fr))' },
+        gridTemplateColumns: { xs: 'repeat(3, minmax(0, 1fr))', sm: `repeat(${options.length}, minmax(0, 1fr))` },
         gap: 1,
       }}
     >
@@ -509,8 +543,8 @@ export default function RaceDetailPage() {
 
   const { data: practiceData, isLoading: loadingPractice } = useQuery({
     queryKey: queryKeys.races.practice(raceId, selectedSession),
-    queryFn: () => getRaceResults(raceId!, selectedSession as 'fp1' | 'fp2' | 'pr'),
-    enabled: !!raceId && !!raceData && (selectedSession === 'fp1' || selectedSession === 'fp2' || selectedSession === 'pr'),
+    queryFn: () => getRaceResults(raceId!, selectedSession as PracticeSession),
+    enabled: !!raceId && !!raceData && isPracticeSession(selectedSession),
   });
 
   const categoryResults: RaceResult[] = useMemo(() => {
@@ -518,9 +552,8 @@ export default function RaceDetailPage() {
       return qualifyingData?.results?.[selectedCategory] || [];
     }
 
-    if (selectedSession === 'fp1' || selectedSession === 'fp2' || selectedSession === 'pr') {
-      const sessionKey = selectedSession.toUpperCase() as 'FP1' | 'FP2' | 'PR';
-      return practiceData?.results?.[sessionKey]?.[selectedCategory] || [];
+    if (isPracticeSession(selectedSession)) {
+      return practiceData?.results?.[SESSION_TYPES[selectedSession]]?.[selectedCategory] || [];
     }
 
     const sessionKey = selectedSession.toUpperCase() as 'RACE' | 'SPRINT';
@@ -529,7 +562,7 @@ export default function RaceDetailPage() {
 
   const loadingResults = selectedSession === 'qualifying'
     ? loadingQualifying
-    : (selectedSession === 'fp1' || selectedSession === 'fp2' || selectedSession === 'pr')
+    : isPracticeSession(selectedSession)
     ? loadingPractice
     : loadingRaceResults;
 
@@ -721,6 +754,8 @@ export default function RaceDetailPage() {
                   setExpandedResultKey(null);
                 }}
                 hasSprint={hasSprint}
+                season={race.season}
+                category={selectedCategory}
               />
             </Grid>
             <Grid size={{ xs: 12, md: 5 }}>
@@ -731,6 +766,8 @@ export default function RaceDetailPage() {
                 value={selectedCategory}
                 onChange={(value) => {
                   setSelectedCategory(value);
+                  // La Sprint Qualifying esiste solo in MotoGP
+                  if (value !== 'MOTOGP' && selectedSession === 'spq') setSelectedSession('qualifying');
                   setExpandedResultKey(null);
                 }}
               />
@@ -874,13 +911,24 @@ export default function RaceDetailPage() {
                 Weekend
               </Typography>
               <List>
-                {[
-                  ['FP1', 'Prime prove libere'],
-                  ['PR', 'Prequalifiche'],
-                  ['Q', 'Qualifiche'],
-                  ...(hasSprint ? [['S', 'Sprint']] : []),
-                  ['GP', 'Gara principale'],
-                ].map(([label, text]) => (
+                {(race.season >= FORMAT_2027_SEASON
+                  ? [
+                      ['FP1', 'Prime prove libere'],
+                      ['FP2', 'Seconde prove libere'],
+                      ...(hasSprint ? [['SQ', 'Sprint Qualifying']] : []),
+                      ['FP3', 'Terze prove libere'],
+                      ['Q', 'Qualifiche'],
+                      ...(hasSprint ? [['S', 'Sprint']] : []),
+                      ['GP', 'Gara principale'],
+                    ]
+                  : [
+                      ['FP1', 'Prime prove libere'],
+                      ['PR', 'Prequalifiche'],
+                      ['Q', 'Qualifiche'],
+                      ...(hasSprint ? [['S', 'Sprint']] : []),
+                      ['GP', 'Gara principale'],
+                    ]
+                ).map(([label, text]) => (
                   <ListItem key={label}>
                     <ListItemAvatar>
                       <Avatar sx={{ bgcolor: label === 'GP' ? 'primary.main' : 'secondary.main' }}>

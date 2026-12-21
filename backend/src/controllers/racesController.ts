@@ -118,15 +118,24 @@ export const getRaceResults = async (req: Request, res: Response) => {
 
   try {
     // Se viene specificata una sessione specifica, filtra per quella
-    let sessionFilter: any = { in: ['RACE', 'SPRINT', 'FP1', 'FP2', 'PR'] };
+    // Parametro ?session= → sessione salvata. Le qualifiche della gara hanno un endpoint dedicato.
+    const sessionsByParam: Record<string, string> = {
+      race: 'RACE',
+      sprint: 'SPRINT',
+      fp1: 'FP1',
+      fp2: 'FP2',
+      fp3: 'FP3',
+      pr: 'PR',
+      spq: 'SPRINT_QUALIFYING',
+    };
+    let sessionFilter: any = { in: Object.values(sessionsByParam) };
     
     if (session) {
-      const sessionString = String(session);
-      const validSessions = ['race', 'sprint', 'fp1', 'fp2', 'pr'];
-      if (!validSessions.includes(sessionString.toLowerCase())) {
+      const sessionType = sessionsByParam[String(session).toLowerCase()];
+      if (!sessionType) {
         return res.status(400).json({ error: 'Sessione non valida' });
       }
-      sessionFilter = sessionString.toUpperCase();
+      sessionFilter = sessionType;
     }
 
     const results = await prisma.raceResult.findMany({

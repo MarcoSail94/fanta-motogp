@@ -1,6 +1,6 @@
 export type Category = 'MOTOGP' | 'MOTO2' | 'MOTO3';
 export type RiderType = 'OFFICIAL' | 'REPLACEMENT' | 'WILDCARD' | 'TEST_RIDER';
-export type SessionType = 'SPRINT' | 'RACE' | 'QUALIFYING' | 'FP1' | 'FP2' | 'PR';
+export type SessionType = 'SPRINT' | 'RACE' | 'QUALIFYING' | 'FP1' | 'FP2' | 'PR' | 'FP3' | 'SPRINT_QUALIFYING';
 export type RaceStatus = 'FINISHED' | 'DNF' | 'DNS' | 'DSQ';
 export type LeagueRole = 'ADMIN' | 'MEMBER';
 export type LineupVisibility = 'ALWAYS_VISIBLE' | 'AFTER_DEADLINE';

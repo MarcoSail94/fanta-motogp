@@ -21,7 +21,7 @@ const loadTypeScriptModule = (relativePath) => {
   return compiledModule.exports;
 };
 
-const { findRaceWeekend } = loadTypeScriptModule('../src/services/raceWeekendWindow.ts');
+const { findRaceWeekend, getLineupDeadline } = loadTypeScriptModule('../src/services/raceWeekendWindow.ts');
 
 const weekend = (id, startDate, endDate) => ({
   id,
@@ -61,5 +61,18 @@ describe('raceWeekendWindow', () => {
   it('prefers the weekend that started first when windows overlap', () => {
     const next = weekend('next', '2026-10-27T00:00:00Z', '2026-10-29T00:00:00Z');
     expect(findRaceWeekend([next, australia], new Date('2026-10-26T12:00:00Z'))?.id).toBe('australia');
+  });
+});
+
+describe('getLineupDeadline', () => {
+  const startDate = new Date('2027-03-05T01:00:00Z');
+
+  it('closes at the start of the MotoGP Sprint', () => {
+    const sprintDate = new Date('2027-03-06T09:00:00Z');
+    expect(getLineupDeadline({ startDate, sprintDate })).toEqual(sprintDate);
+  });
+
+  it('closes at the start of the event while the timetable is not published', () => {
+    expect(getLineupDeadline({ startDate, sprintDate: null })).toEqual(startDate);
   });
 });

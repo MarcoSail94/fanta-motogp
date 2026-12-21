@@ -3,6 +3,7 @@ import axios from 'axios';
 import { Category, PrismaClient, RiderType, Rider, SessionType, Race } from '@prisma/client';
 import { buildRaceScoringPlan, pickApiSession, RaceScoringPlan } from './raceCancellationService';
 import { NOT_CLASSIFIED_POSITION_BASE, toPublicPosition } from './resultPositions';
+import { pickQualifyingSessions, pickSprintQualifyingSession } from './qualifyingSessions';
 
 const prisma = new PrismaClient();
 
@@ -296,11 +297,12 @@ export class MotoGPApiService {
           }
           console.log('--------------------------------------------------');
           
-          const q1Session = sessions.find((s: any) => (s.type === 'Q' && s.number === 1) || s.type === 'Q1');
-          const q2Session = sessions.find((s: any) => (s.type === 'Q' && s.number === 2) || s.type === 'Q2');
+          const { q1: q1Session, q2: q2Session } = pickQualifyingSessions<any>(sessions);
           const fp1Session = sessions.find((s: any) => (s.type === 'FP' && s.number === 1) || s.type === 'FP1');
           const fp2Session = sessions.find((s: any) => (s.type === 'FP' && s.number === 2) || s.type === 'FP2');
+          const fp3Session = sessions.find((s: any) => (s.type === 'FP' && s.number === 3) || s.type === 'FP3');
           const prSession = sessions.find((s: any) => s.type === 'PR');
+          const sprintQualifyingSession = pickSprintQualifyingSession<any>(sessions);
 
           // Controlla se la gara principale di questa categoria è finita (o annullata)
           if (!raceSession || (raceSession.status !== 'FINISHED' && raceSession.status !== 'CANCELLED')) {
@@ -337,6 +339,16 @@ export class MotoGPApiService {
             const resultsResponse = await axios.get(`https://api.pulselive.motogp.com/motogp/v2/results/classifications?session=${fp2Session.id}&test=false`);
             if (resultsResponse.data?.classification) {
                 await this.saveRaceResults(raceId, category, resultsResponse.data.classification, SessionType.FP2);
+            }
+          }
+          // Sessioni del format 2027: solo informative, non entrano nel punteggio
+          for (const [extraSession, sessionType] of [
+            [fp3Session, SessionType.FP3],
+            [sprintQualifyingSession, SessionType.SPRINT_QUALIFYING],
+          ] as const) {
+            if (extraSession?.status === 'FINISHED') {
+              const extraResults = await this.fetchSessionResults(extraSession.id);
+              if (extraResults) await this.saveRaceResults(raceId, category, extraResults, sessionType);
             }
           }
           if (prSession && prSession.status === 'FINISHED') {
@@ -423,8 +435,11 @@ export class MotoGPApiService {
     if (sessionType === SessionType.RACE || sessionType === SessionType.SPRINT) {
       return this.syncRaceOrSprint(raceId, category, sessionType);
     }
+    if (sessionType === SessionType.SPRINT_QUALIFYING) {
+      return this.syncSprintQualifying(raceId, category);
+    }
     if (sessionType.startsWith('FP') || sessionType === 'PR') {
-      return this.syncPractice(raceId, category, sessionType);
+      return this.syncPractice(raceId, category, sessionType as 'FP1' | 'FP2' | 'FP3' | 'PR');
     }
     
     console.warn(`[SKIP] Tipo di sessione non gestito: ${sessionType}`);
@@ -466,7 +481,22 @@ export class MotoGPApiService {
     }
   }
 
-  private async syncPractice(raceId: string, category: Category, sessionType: 'FP1' | 'FP2' | 'PR'): Promise<boolean> {
+  private async syncSprintQualifying(raceId: string, category: Category): Promise<boolean> {
+    const race = await this.findRace(raceId);
+    const categoryId = this.getApiCategoryId(category);
+    if (!race || !categoryId) return false;
+
+    try {
+      const allSessions = await this.getAllApiSessions(race.apiEventId!, categoryId);
+      const session = pickSprintQualifyingSession<any>(allSessions);
+      return await this.processAndSaveSessionResults(race, category, SessionType.SPRINT_QUALIFYING, session);
+    } catch (error) {
+      console.error(`[FAIL] Errore sync Sprint Qualifying di ${race.name} - ${category}:`, error);
+      return false;
+    }
+  }
+
+  private async syncPractice(raceId: string, category: Category, sessionType: 'FP1' | 'FP2' | 'FP3' | 'PR'): Promise<boolean> {
     const race = await this.findRace(raceId);
     if (!race) return false;
 
@@ -497,8 +527,7 @@ export class MotoGPApiService {
     
     try {
         const allSessions = await this.getAllApiSessions(race.apiEventId!, categoryId);
-        const q1Session = allSessions.find((s: any) => s.type === 'Q1' || (s.type === 'Q' && s.number === 1));
-        const q2Session = allSessions.find((s: any) => s.type === 'Q2' || (s.type === 'Q' && s.number === 2));
+        const { q1: q1Session, q2: q2Session } = pickQualifyingSessions<any>(allSessions);
 
         if (q2Session?.status === 'CANCELLED') {
             await this.markSessionCancelled(raceId, category, SessionType.QUALIFYING);

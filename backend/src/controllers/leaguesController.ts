@@ -6,6 +6,7 @@ import crypto from 'crypto';
 import { AuthRequest } from '../middleware/auth';
 import { buildLeagueStandings, keepSeasonScores, loadLeagueStandings, seasonScoresWhere } from '../services/standingsService';
 import { archiveLeagueSeason, resolveActiveSeason, SeasonArchiveError } from '../services/seasonArchiveService';
+import { getLineupDeadline } from '../services/raceWeekendWindow';
 import { summarizeRaceCancellations } from '../services/raceCancellationService';
 import { toPublicPosition } from '../services/resultPositions';
 
@@ -427,7 +428,7 @@ export const getLeagueRaceLineups = async (req: AuthRequest, res: Response) => {
       return res.status(404).json({ error: 'Gara non trovata' });
     }
 
-    const deadline = race.sprintDate || race.gpDate;
+    const deadline = getLineupDeadline(race);
     if (league.lineupVisibility === 'AFTER_DEADLINE' && new Date() < new Date(deadline)) {
       return res.status(200).json({ lineups: [], message: 'Gli schieramenti saranno visibili dopo la deadline della gara.' });
     }
@@ -505,7 +506,7 @@ export const getLeagueRaceLineupsForWeb = async (req: AuthRequest, res: Response
             return res.status(404).json({ error: 'Gara non trovata' });
         }
 
-        const deadline = race.sprintDate || race.gpDate;
+        const deadline = getLineupDeadline(race);
         const isDeadlinePassed = new Date() > new Date(deadline);
         const canViewAllLineups = league.lineupVisibility === 'ALWAYS_VISIBLE' || isDeadlinePassed;
 

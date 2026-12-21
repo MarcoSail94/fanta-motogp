@@ -3,6 +3,7 @@ import { parseISO } from 'date-fns';
 interface RaceDateLike {
   gpDate: string;
   sprintDate?: string | null;
+  startDate?: string | null;
 }
 
 export function getSprintDate(race: RaceDateLike) {
@@ -18,6 +19,7 @@ export function getRaceEndDate(race: { endDate: string }) {
   return parseISO(race.endDate);
 }
 
+// Stessa regola del backend: inizio Sprint, oppure inizio evento se gli orari non sono pubblicati
 export function getLineupDeadlineDate(race: RaceDateLike) {
-  return getSprintDate(race) || getGpDate(race);
+  return getSprintDate(race) || (race.startDate ? parseISO(race.startDate) : getGpDate(race));
 }

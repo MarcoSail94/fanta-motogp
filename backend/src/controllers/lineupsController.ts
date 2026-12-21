@@ -3,6 +3,7 @@ import { Response } from 'express';
 import { PrismaClient, Category } from '@prisma/client';
 import { AuthRequest } from '../middleware/auth';
 import { toPublicPosition } from '../services/resultPositions';
+import { getLineupDeadline } from '../services/raceWeekendWindow';
 
 const prisma = new PrismaClient();
 
@@ -45,7 +46,7 @@ export const getLineup = async (req: AuthRequest, res: Response) => {
         where: {
             raceId,
             riderId: { in: riderIds },
-            session: { in: ['FP1', 'FP2', 'PR', 'QUALIFYING'] }
+            session: { in: ['FP1', 'FP2', 'FP3', 'PR', 'SPRINT_QUALIFYING', 'QUALIFYING'] }
         }
     });
 
@@ -53,7 +54,7 @@ export const getLineup = async (req: AuthRequest, res: Response) => {
         if (!acc[result.riderId]) {
             acc[result.riderId] = {};
         }
-        const sessionKey = result.session === 'QUALIFYING' ? 'Q' : result.session;
+        const sessionKey = result.session === 'QUALIFYING' ? 'Q' : result.session === 'SPRINT_QUALIFYING' ? 'SPQ' : result.session;
         acc[result.riderId][sessionKey] = toPublicPosition(result.position);
         return acc;
     }, {} as Record<string, Record<string, number | null>>);
@@ -94,7 +95,7 @@ export const setLineup = async (req: AuthRequest, res: Response) => {
       return res.status(404).json({ error: 'Gara non trovata' });
     }
 
-    const deadline = race.sprintDate || race.gpDate;
+    const deadline = getLineupDeadline(race);
     if (new Date() > new Date(deadline)) {
       return res.status(403).json({ error: 'La deadline per schierare la formazione è passata.' });
     }

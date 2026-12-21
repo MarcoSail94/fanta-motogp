@@ -113,10 +113,12 @@ jobs:
       fail-fast: false
       matrix:
         category: [MOTOGP, MOTO2, MOTO3]
-        session: [FP1, PR, FP2, QUALIFYING, SPRINT, RACE]
+        session: [FP1, PR, FP2, FP3, SPRINT_QUALIFYING, QUALIFYING, SPRINT, RACE]
         exclude:
           - { category: MOTO2, session: SPRINT }
           - { category: MOTO3, session: SPRINT }
+          - { category: MOTO2, session: SPRINT_QUALIFYING }
+          - { category: MOTO3, session: SPRINT_QUALIFYING }
           
     steps:
       - name: Trigger scoped session sync

@@ -27,3 +27,12 @@ export const findRaceWeekend = <T extends RaceWeekendDates>(races: readonly T[],
   races
     .filter(race => isInRaceWeekendWindow(race, now))
     .sort((a, b) => a.startDate.getTime() - b.startDate.getTime())[0] ?? null;
+
+export interface LineupDeadlineDates {
+  startDate: Date;
+  sprintDate: Date | null;
+}
+
+// La formazione si chiude all'inizio della Sprint MotoGP. Se gli orari del weekend non sono
+// ancora pubblicati la Sprint manca: si chiude all'inizio dell'evento, mai dopo la gara.
+export const getLineupDeadline = (race: LineupDeadlineDates): Date => race.sprintDate ?? race.startDate;

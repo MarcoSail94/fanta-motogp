@@ -20,8 +20,11 @@ import { categoryLabel } from '../utils/categories';
 // Helper per categoria
 const CATEGORIES = ['MOTOGP', 'MOTO2', 'MOTO3'];
 const CAT_COLORS: Record<string, string> = { MOTOGP: '#E60023', MOTO2: '#FF6B00', MOTO3: '#1976D2' };
+// Dal più recente: compaiono solo le sessioni che hanno risultati (PR fino al 2026, FP3 e Sprint Q dal 2027)
 const SESSIONS = [
   { id: 'QUALIFYING', label: 'Q' },
+  { id: 'FP3', label: 'FP3' },
+  { id: 'SPRINT_QUALIFYING', label: 'SQ' },
   { id: 'FP2', label: 'FP2' },
   { id: 'PR', label: 'PR' },
   { id: 'FP1', label: 'FP1' }
@@ -223,7 +226,7 @@ export default function LineupPage() {
     return positions.length > 0 ? Math.min(...positions) : null;
   };
 
-  // Forma weekend: prima chi ha il miglior risultato tra Q, FP2, PR e FP1, poi chi non ne ha
+  // Forma weekend: prima chi ha il miglior risultato nelle sessioni già corse, poi chi non ne ha
   const sortRiders = (categoryRiders: any[], category: string) => {
     if (sortMode === 'number') return [...categoryRiders].sort((a, b) => a.number - b.number);
     return [...categoryRiders].sort((a, b) => {

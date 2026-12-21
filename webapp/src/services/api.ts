@@ -157,7 +157,10 @@ export const getPastRaces = async () => {
   return response.data;
 };
 
-export const getRaceResults = async (raceId: string, session?: 'race' | 'sprint' | 'fp1' | 'fp2' | 'pr') => {
+export const getRaceResults = async (
+  raceId: string,
+  session?: 'race' | 'sprint' | 'fp1' | 'fp2' | 'fp3' | 'pr' | 'spq'
+) => {
   const response = await api.get(`/races/${raceId}/results`, { params: { session } });
   return response.data;
 };

@@ -16,6 +16,9 @@ enum SessionType {
   FP1
   FP2
   PR
+  // Dal 2027: terza libera del sabato e qualifica della Sprint del venerdì (solo MotoGP)
+  FP3
+  SPRINT_QUALIFYING
 }
 
 // ENUM per il tipo di pilota

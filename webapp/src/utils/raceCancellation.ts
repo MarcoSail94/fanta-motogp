@@ -12,6 +12,8 @@ export const SESSION_LABELS: Record<SessionType, string> = {
   FP1: 'FP1',
   FP2: 'FP2',
   PR: 'PR',
+  FP3: 'FP3',
+  SPRINT_QUALIFYING: 'Sprint Qualifying',
 };
 
 export function formatCategoryList(categories: readonly Category[]) {
