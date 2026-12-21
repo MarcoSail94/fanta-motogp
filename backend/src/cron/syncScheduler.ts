@@ -2,6 +2,7 @@
 import cron from 'node-cron';
 import { motogpApi } from '../services/motogpApiService';
 import { PrismaClient } from '@prisma/client';
+import { calendarSeasonsToSync } from '../services/calendarSeasons';
 
 const prisma = new PrismaClient();
 
@@ -25,7 +26,10 @@ export class SyncScheduler {
     this.jobs.set('calendar', cron.schedule('0 3 * * 2', async () => {
       console.log('⏰ Sincronizzazione calendario programmata...');
       try {
-        await motogpApi.syncRaceCalendar();
+        // Stagione in corso e, se già pubblicata, la successiva
+        const [currentSeason, nextSeason] = calendarSeasonsToSync(undefined);
+        await motogpApi.syncRaceCalendar(currentSeason);
+        await motogpApi.syncRaceCalendar(nextSeason, { allowMissing: true });
       } catch (error) {
         console.error('Errore sync calendario:', error);
       }

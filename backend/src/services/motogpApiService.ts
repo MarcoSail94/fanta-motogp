@@ -5,6 +5,7 @@ import { buildRaceScoringPlan, pickApiSession, RaceScoringPlan } from './raceCan
 import { NOT_CLASSIFIED_POSITION_BASE, toPublicPosition } from './resultPositions';
 import { pickQualifyingSessions, pickSprintQualifyingSession } from './qualifyingSessions';
 import { publishedCategoriesOf, ridersToDeactivate } from './riderRoster';
+import { isSeasonNotFoundError } from './calendarSeasons';
 
 const prisma = new PrismaClient();
 
@@ -158,12 +159,22 @@ export class MotoGPApiService {
     }
   }
 
-  async syncRaceCalendar(season: number = new Date().getFullYear()) {
+  // Con allowMissing una stagione non ancora pubblicata non è un errore: restituisce null
+  async syncRaceCalendar(season: number = new Date().getFullYear(), { allowMissing = false } = {}): Promise<number | null> {
     try {
       console.log(`📅 Sincronizzazione calendario ${season} tramite nuova API...`);
       
       // Chiamata unica che recupera tutto il calendario con dettagli
-      const response = await this.axiosInstance.get(`/events?seasonYear=${season}`);
+      let response;
+      try {
+        response = await this.axiosInstance.get(`/events?seasonYear=${season}`);
+      } catch (error) {
+        if (allowMissing && isSeasonNotFoundError(error)) {
+          console.log(`⏳ Calendario ${season} non ancora pubblicato dalla MotoGP.`);
+          return null;
+        }
+        throw error;
+      }
       const allEvents = response.data;
 
       if (!Array.isArray(allEvents)) {
@@ -279,6 +290,7 @@ export class MotoGPApiService {
       }
       
       console.log(`🎉 Calendario stagione ${season} completato! ${processedCount} GP importati.`);
+      return processedCount;
     } catch (error) {
       console.error(`❌ Errore sincronizzazione calendario ${season}:`, error);
       throw error;
@@ -823,6 +835,12 @@ export class MotoGPApiService {
 
     console.log(`-- Inizio calcolo punteggi combinato (Gara + Sprint) per la gara ${raceId} --`);
     try {
+      const scoredRace = await prisma.race.findUnique({ where: { id: raceId }, select: { season: true } });
+      if (!scoredRace) {
+        console.log(`Gara ${raceId} non trovata: calcolo punteggi saltato.`);
+        return null;
+      }
+
       const allSessionResults = await prisma.raceResult.findMany({
         where: { raceId, session: { in: ['RACE', 'SPRINT'] } },
         include: { rider: true },
@@ -927,8 +945,9 @@ export class MotoGPApiService {
         let calculationNotes = null;
 
         if (!lineupToUse) {
+            // Solo formazioni della stessa stagione: quelle della stagione prima usano la rosa vecchia
             const lastValidLineup = await prisma.raceLineup.findFirst({
-                where: { teamId: team.id },
+                where: { teamId: team.id, race: { season: scoredRace.season } },
                 orderBy: { createdAt: 'desc' },
                 include: { lineupRiders: { include: { rider: true } } }
             });

@@ -238,8 +238,9 @@ export const syncRiders = async () => {
   return response.data;
 };
 
-export const syncCalendar = async (year: number) => {
-  const response = await api.post('/sync/calendar', { year });
+// Senza anno il backend sincronizza la stagione in corso e, se già pubblicata, la successiva
+export const syncCalendar = async (year?: number) => {
+  const response = await api.post('/sync/calendar', year ? { year } : {});
   return response.data;
 };
 

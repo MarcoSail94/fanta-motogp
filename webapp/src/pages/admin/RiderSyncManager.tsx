@@ -21,7 +21,7 @@ export default function RiderSyncManager() {
   });
 
   const syncCalendarMutation = useMutation({
-    mutationFn: (year: number) => syncCalendar(year),
+    mutationFn: () => syncCalendar(),
     onSuccess: () => {
       notify('Sincronizzazione calendario avviata in background.', 'success');
       queryClient.invalidateQueries({ queryKey: queryKeys.races.allRoot });
@@ -53,12 +53,12 @@ export default function RiderSyncManager() {
           </Box>
           <Box>
             <Typography variant="body1">
-              Aggiorna il calendario completo delle gare per la stagione corrente.
+              Aggiorna il calendario della stagione corrente e, se già pubblicato, di quella successiva.
             </Typography>
             <Button
               variant="contained"
               startIcon={<CalendarMonth />}
-              onClick={() => syncCalendarMutation.mutate(new Date().getFullYear())}
+              onClick={() => syncCalendarMutation.mutate()}
               disabled={syncCalendarMutation.isPending}
               sx={{ mt: 1 }}
             >

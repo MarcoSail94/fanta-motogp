@@ -3,6 +3,7 @@ import { Request, Response } from 'express';
 import axios from 'axios';
 import { AuthRequest } from '../middleware/auth';
 import { motogpApi } from '../services/motogpApiService';
+import { calendarSeasonsToSync } from '../services/calendarSeasons';
 import { PrismaClient, SessionType, Category } from '@prisma/client';
 
 const prisma = new PrismaClient();
@@ -143,34 +144,44 @@ export const syncRiders = async (req: AuthRequest, res: Response) => {
 };
 
 // POST /api/sync/calendar - Sincronizza calendario
+// Senza anno sincronizza la stagione in corso e, se già pubblicata, la successiva
 export const syncCalendar = async (req: AuthRequest, res: Response) => {
-  try {
-    const { year } = req.body;
-    const season = year || new Date().getFullYear();
+  const seasons = calendarSeasonsToSync(req.body?.year);
+  const requestedSeason = seasons.length === 1 ? seasons[0] : null;
 
+  try {
     await prisma.syncLog.create({
       data: {
         type: 'CALENDAR',
         status: 'IN_PROGRESS',
-        message: `Sincronizzazione calendario ${season} iniziata`
+        message: `Sincronizzazione calendario ${seasons.join(' e ')} iniziata`
       }
     });
 
-    await motogpApi.syncRaceCalendar(season);
+    const synced: Array<{ season: number; races: number }> = [];
+    const notPublished: number[] = [];
+    for (const season of seasons) {
+      // Solo la stagione successiva può mancare; quella richiesta o in corso deve esserci
+      const allowMissing = requestedSeason === null && season !== seasons[0];
+      const races = await motogpApi.syncRaceCalendar(season, { allowMissing });
+      if (races === null) notPublished.push(season);
+      else synced.push({ season, races });
+    }
+
+    const summary = synced.map(({ season, races }) => `${season} (${races} GP)`).join(', ');
+    const message = `Calendario sincronizzato: ${summary}`
+      + (notPublished.length > 0 ? `. ${notPublished.join(', ')} non ancora pubblicato.` : '');
 
     await prisma.syncLog.create({
       data: {
         type: 'CALENDAR',
         status: 'COMPLETED',
-        message: `Calendario ${season} sincronizzato`,
+        message,
         completedAt: new Date()
       }
     });
 
-    res.json({ 
-      success: true, 
-      message: `Calendario ${season} sincronizzato con successo` 
-    });
+    res.json({ success: true, message, synced, notPublished });
   } catch (error: any) {
     await prisma.syncLog.create({
       data: {

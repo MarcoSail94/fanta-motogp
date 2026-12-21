@@ -104,6 +104,7 @@ export const setLineup = async (req: AuthRequest, res: Response) => {
     const team = await prisma.team.findFirst({
       where: { id: teamId, userId },
       include: {
+        league: { select: { currentSeason: true } },
         riders: {
           include: {
             rider: true
@@ -114,6 +115,16 @@ export const setLineup = async (req: AuthRequest, res: Response) => {
 
     if (!team) {
       return res.status(404).json({ error: 'Team non trovato o non autorizzato.' });
+    }
+
+    // Le rose valgono per la stagione in corso della lega: per una gara di un'altra stagione
+    // (es. il 2027 prima che la lega archivi il 2026) si schiererebbero piloti della rosa vecchia
+    if (race.season !== team.league.currentSeason) {
+      return res.status(409).json({
+        error: race.season > team.league.currentSeason
+          ? `La lega è ancora nella stagione ${team.league.currentSeason}: si potrà schierare per il ${race.season} dopo l'archiviazione e il nuovo mercato.`
+          : `Questa gara è della stagione ${race.season}, già chiusa per la lega.`
+      });
     }
 
     // 4. Validazione dettagliata dello schieramento
