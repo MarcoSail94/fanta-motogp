@@ -66,10 +66,23 @@ export const formatLapTime = (time: unknown): string | null => {
   return String(time).trim().replace(/^0(\d:)/, '$1');
 };
 
+// "01:29.458" → 89.458 secondi
+export const lapSeconds = (time: unknown): number | null => {
+  if (!time) return null;
+  const parts = String(time).trim().split(':').map(Number);
+  if (parts.length < 2 || parts.some(part => Number.isNaN(part))) return null;
+  return parts.reduce((total, part) => total * 60 + part, 0);
+};
+
 export const buildSessionReport = (apiSession: any, records: unknown): SessionReportData => {
   const list = Array.isArray(records) ? records : [];
   const fastest = list.find((record: any) => record?.type === 'fastestLap');
   const circuitRecord = list.find((record: any) => record?.type === 'recordLap');
+  // Record della gara prima di questo GP: l'indicatore "isNewRecord" dell'API vale sempre true,
+  // quindi il nuovo record si riconosce confrontando i tempi
+  const previousRaceRecord = list.find((record: any) => record?.type === 'bestLap');
+  const fastestTime = lapSeconds(fastest?.bestLap?.time);
+  const recordTime = lapSeconds(previousRaceRecord?.bestLap?.time);
   const condition = apiSession?.condition ?? {};
 
   return {
@@ -82,7 +95,7 @@ export const buildSessionReport = (apiSession: any, records: unknown): SessionRe
     fastestLapTime: formatLapTime(fastest?.bestLap?.time),
     fastestLapNumber: toNumber(fastest?.bestLap?.number),
     fastestLapSpeed: toNumber(fastest?.speed),
-    fastestLapIsRecord: fastest?.isNewRecord === true,
+    fastestLapIsRecord: fastestTime !== null && recordTime !== null && fastestTime < recordTime,
     circuitRecordRider: circuitRecord?.rider?.full_name?.trim() ?? null,
     circuitRecordTime: formatLapTime(circuitRecord?.bestLap?.time),
     circuitRecordSpeed: toNumber(circuitRecord?.speed),

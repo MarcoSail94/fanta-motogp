@@ -17,7 +17,7 @@ const loadTypeScriptModule = (relativePath) => {
   return compiledModule.exports;
 };
 
-const { parseConditionNumber, resultDetails, buildSessionReport, formatLapTime } =
+const { parseConditionNumber, resultDetails, buildSessionReport, formatLapTime, lapSeconds } =
   loadTypeScriptModule('../src/services/sessionDetails.ts');
 
 describe('parseConditionNumber', () => {
@@ -74,8 +74,24 @@ describe('buildSessionReport', () => {
     });
   });
 
+  it('recognises a new record only when the fastest lap beats the previous race record', () => {
+    const slower = [
+      { type: 'fastestLap', rider: { riders_id: 'x' }, bestLap: { number: 4, time: '01:34.187' }, isNewRecord: true },
+      { type: 'bestLap', rider: { riders_id: 'y' }, bestLap: { number: null, time: '01:31.107' }, year: 2024 }
+    ];
+    expect(buildSessionReport(session, slower).fastestLapIsRecord).toBe(false);
+    // circuito nuovo: nessun record precedente da battere
+    expect(buildSessionReport(session, [slower[0]]).fastestLapIsRecord).toBe(false);
+  });
+
   it('copes with a session without records or conditions', () => {
     expect(buildSessionReport({}, undefined)).toMatchObject({ track: null, fastestLapRiderApiId: null, fastestLapIsRecord: false });
+  });
+
+  it('converts lap times to seconds', () => {
+    expect(lapSeconds('01:29.458')).toBeCloseTo(89.458);
+    expect(lapSeconds('2:02.221')).toBeCloseTo(122.221);
+    expect(lapSeconds(undefined)).toBeNull();
   });
 
   it('formats lap times without the leading zero', () => {
