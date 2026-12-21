@@ -2,7 +2,16 @@
 import { Request, Response } from 'express';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { validationResult } from 'express-validator';
-import { isClassifiedPosition, toPublicPosition, withPublicPosition } from '../services/resultPositions';
+import { toPublicPosition } from '../services/resultPositions';
+import {
+  buildRounds,
+  headToHead,
+  mostFrequent,
+  predictionStats,
+  standingPosition,
+  StatsResult,
+  summarizeSeason,
+} from '../services/riderStatsService';
 
 const prisma = new PrismaClient();
 
@@ -255,77 +264,124 @@ export const getRiderById = async (req: Request, res: Response) => {
   }
 };
 
-// GET /api/riders/:id/stats - Ottieni statistiche di un pilota
+// GET /api/riders/:id/stats?season=2026 - Statistiche del pilota calcolate dai risultati salvati
 export const getRiderStats = async (req: Request, res: Response) => {
-  const { id: riderId } = req.params; // Corretto: usa 'id' e rinominalo in riderId
-  const { season } = req.query;
-  const targetSeason = season ? parseInt(season as string) : new Date().getFullYear();
+  const { id: riderId } = req.params;
+  const requestedSeason = req.query.season ? parseInt(String(req.query.season), 10) : null;
 
   try {
-    // Statistiche stagionali
-    const seasonStats = await prisma.riderStats.findUnique({
-      where: {
-        riderId_season: {
-          riderId,
-          season: targetSeason,
-        },
+    const rider = await prisma.rider.findUnique({ where: { id: riderId }, select: { id: true, name: true } });
+    if (!rider) {
+      return res.status(404).json({ error: 'Pilota non trovato' });
+    }
+
+    // Gara, Sprint e qualifica di tutte le stagioni: categoria e team sono quelli di ogni gara
+    const allResults = (await prisma.raceResult.findMany({
+      where: { riderId, session: { in: ['RACE', 'SPRINT', 'QUALIFYING'] } },
+      select: {
+        session: true, position: true, status: true, points: true, category: true, team: true,
+        race: { select: { id: true, name: true, round: true, season: true, gpDate: true } },
       },
+      orderBy: { race: { gpDate: 'asc' } },
+    })).map(result => ({ ...result, position: toPublicPosition(result.position) })) as StatsResult[];
+
+    const seasons = [...new Set(allResults.map(result => result.race.season))].sort((a, b) => b - a);
+    if (seasons.length === 0) {
+      return res.json({ rider, seasons: [], season: null, stats: null, rounds: [], standing: null, teammate: null, fanta: null, history: [] });
+    }
+    const season = requestedSeason && seasons.includes(requestedSeason) ? requestedSeason : seasons[0];
+
+    // Classifica mondiale per stagione e categoria: punti di gare e Sprint, a parità le vittorie
+    const standingRows = await prisma.$queryRaw<Array<{ season: number; category: string; riderId: string; points: number; wins: number }>>`
+      SELECT ra."season" AS season, rr."category"::text AS category, rr."riderId" AS "riderId",
+             COALESCE(SUM(rr."points"), 0)::int AS points,
+             COUNT(*) FILTER (WHERE rr."session" = 'RACE' AND rr."position" = 1)::int AS wins
+      FROM "RaceResult" rr JOIN "Race" ra ON ra."id" = rr."raceId"
+      WHERE rr."session" IN ('RACE', 'SPRINT') AND ra."season" IN (${Prisma.join(seasons)})
+      GROUP BY ra."season", rr."category", rr."riderId"`;
+
+    const history = seasons.map(year => {
+      const seasonResults = allResults.filter(result => result.race.season === year);
+      const races = seasonResults.filter(result => result.session === 'RACE');
+      const category = mostFrequent(races.map(result => result.category)) ?? seasonResults[0].category;
+      const team = mostFrequent(races.map(result => result.team).filter((t): t is string => !!t));
+      const summary = summarizeSeason(seasonResults.filter(result => result.category === category));
+      return {
+        season: year,
+        category,
+        team,
+        points: summary.points,
+        wins: summary.wins,
+        podiums: summary.podiums,
+        races: summary.races,
+        standing: standingPosition(
+          standingRows.filter(row => row.season === year && row.category === category),
+          riderId
+        ),
+      };
     });
 
-    // Risultati della stagione
-    const seasonResults = await prisma.raceResult.findMany({
-      where: {
-        riderId,
-        race: {
-          season: targetSeason,
-        },
-      },
-      include: {
-        race: {
-          select: {
-            id: true,
-            name: true,
-            circuit: true,
-            gpDate: true,
-            round: true,
-          },
-        },
-      },
-      orderBy: {
-        race: {
-          round: 'asc',
-        },
-      },
-    });
+    const current = history.find(entry => entry.season === season)!;
+    const seasonResults = allResults.filter(result => result.race.season === season && result.category === current.category);
+    const rounds = buildRounds(seasonResults);
 
-    // Calcola statistiche aggiuntive
-    const stats = {
-      season: targetSeason,
-      races: seasonResults.length,
-      wins: seasonResults.filter(r => r.position === 1).length,
-      podiums: seasonResults.filter(r => r.position && r.position <= 3).length,
-      top10: seasonResults.filter(r => r.position && r.position <= 10).length,
-      dnf: seasonResults.filter(r => r.status === 'DNF').length,
-      avgPosition: seasonStats?.avgPosition || 0,
-      points: seasonStats?.points || 0,
-      bestResult: Math.min(...seasonResults.filter(r => isClassifiedPosition(r.position)).map(r => r.position!)),
-      worstResult: Math.max(...seasonResults.filter(r => isClassifiedPosition(r.position)).map(r => r.position!)),
-    };
+    // Compagno di squadra: chi ha corso più GP con lo stesso team e categoria in questa stagione
+    let teammate = null;
+    if (current.team) {
+      const mateResults = await prisma.raceResult.findMany({
+        where: {
+          race: { season },
+          category: current.category as any,
+          team: current.team,
+          riderId: { not: riderId },
+          session: { in: ['RACE', 'SPRINT', 'QUALIFYING'] },
+        },
+        select: {
+          riderId: true, session: true, position: true, status: true, points: true, category: true, team: true,
+          rider: { select: { name: true } },
+          race: { select: { id: true, name: true, round: true, season: true, gpDate: true } },
+        },
+      });
+      const mateId = mostFrequent(mateResults.filter(result => result.session === 'RACE').map(result => result.riderId));
+      if (mateId) {
+        const mateSeason = mateResults
+          .filter(result => result.riderId === mateId)
+          .map(result => ({ ...result, position: toPublicPosition(result.position) })) as StatsResult[];
+        teammate = {
+          riderId: mateId,
+          name: mateResults.find(result => result.riderId === mateId)!.rider.name,
+          points: summarizeSeason(mateSeason).points,
+          ...headToHead(rounds, buildRounds(mateSeason)),
+        };
+      }
+    }
 
-    // Grafico posizioni
-    const positionChart = seasonResults.map(result => ({
-      round: result.race.round,
-      race: result.race.name,
-      position: toPublicPosition(result.position),
-      status: result.status,
-    }));
+    // Fanta: formazioni scelte (non quelle di riserva) in cui era schierato, in tutte le leghe
+    const [picks, totalLineups] = await Promise.all([
+      prisma.lineupRider.findMany({
+        where: { riderId, lineup: { isFallback: false, race: { season } } },
+        select: { predictedPosition: true, lineup: { select: { raceId: true } } },
+      }),
+      prisma.raceLineup.count({ where: { isFallback: false, race: { season } } }),
+    ]);
+    const finishByRace = new Map(rounds.map(row => [row.raceId, row.race]));
+    const prediction = predictionStats(picks.map(pick => ({
+      predicted: pick.predictedPosition,
+      actual: finishByRace.get(pick.lineup.raceId) ?? null,
+    })));
 
     res.json({
-      rider: riderId,
-      season: targetSeason,
-      stats,
-      positionChart,
-      results: seasonResults.map(withPublicPosition),
+      rider,
+      seasons,
+      season,
+      category: current.category,
+      team: current.team,
+      stats: summarizeSeason(seasonResults),
+      standing: current.standing,
+      rounds,
+      teammate,
+      fanta: { ...prediction, totalLineups },
+      history,
     });
   } catch (error) {
     console.error('Errore recupero statistiche pilota:', error);

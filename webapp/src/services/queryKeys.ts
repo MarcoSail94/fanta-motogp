@@ -41,6 +41,7 @@ export const queryKeys = {
     list: ['riders'] as const,
     detailRoot: ['riderDetails'] as const,
     detail: (riderId?: string) => ['riderDetails', riderId] as const,
+    stats: (riderId?: string, season?: number | null) => ['riderStats', riderId, season ?? 'latest'] as const,
   },
   lineups: {
     root: ['lineup'] as const,
