@@ -524,8 +524,19 @@ export const insertRaceResults = async (req: AuthRequest, res: Response) => {
       return res.status(400).json({ error: 'Il campo session deve essere RACE o SPRINT.' });
     }
 
-    // Upsert dei risultati
+    // Upsert dei risultati: categoria, team e numero dalla scheda attuale del pilota
+    const riders = await prisma.rider.findMany({
+      where: { id: { in: results.map((result: any) => result.riderId) } },
+      select: { id: true, category: true, team: true, number: true },
+    });
+    const ridersById = new Map(riders.map(rider => [rider.id, rider]));
+
     for (const result of results) {
+      const rider = ridersById.get(result.riderId);
+      if (!rider) {
+        return res.status(400).json({ error: `Pilota ${result.riderId} non trovato.` });
+      }
+
       await prisma.raceResult.upsert({
         where: {
           raceId_riderId_session: {
@@ -544,6 +555,9 @@ export const insertRaceResults = async (req: AuthRequest, res: Response) => {
           session,
           position: result.position,
           status: result.status || 'FINISHED',
+          category: rider.category,
+          team: rider.team,
+          number: rider.number,
         },
       });
     }

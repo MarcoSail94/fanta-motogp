@@ -4,7 +4,7 @@ import { raceWeekendDetector } from '../services/raceWeekendDetector';
 import { PrismaClient } from '@prisma/client';
 import { AuthRequest } from '../middleware/auth';
 import { RaceCancellationInput, summarizeRaceCancellations } from '../services/raceCancellationService';
-import { withPublicPosition } from '../services/resultPositions';
+import { withPublicPosition, withRiderAsRaced } from '../services/resultPositions';
 import { loadLeagueStandings } from '../services/standingsService';
 import { pickBestAndWorst } from '../services/roundRecapService';
 
@@ -103,7 +103,7 @@ export const getRaceById = async (req: Request, res: Response) => {
       return res.status(404).json({ error: 'Gara non trovata' });
     }
     
-    res.json({ race: { ...withCancellationInfo(race), results: race.results.map(withPublicPosition) } });
+    res.json({ race: { ...withCancellationInfo(race), results: race.results.map(result => withPublicPosition(withRiderAsRaced(result))) } });
 
   } catch (error) {
     console.error('Errore recupero dettagli gara:', error);
@@ -164,7 +164,7 @@ export const getRaceResults = async (req: Request, res: Response) => {
     // Organizza i risultati per sessione e categoria
     const resultsBySession = results.reduce((acc: any, result) => {
       const sess = result.session;
-      const cat = result.rider.category;
+      const cat = result.category;
       if (!acc[sess]) {
         acc[sess] = {};
       }
@@ -174,7 +174,7 @@ export const getRaceResults = async (req: Request, res: Response) => {
       
       // Formatta il risultato con il campo bestLap nel formato corretto
       const formattedResult = {
-        ...withPublicPosition(result),
+        ...withPublicPosition(withRiderAsRaced(result)),
         bestLap: result.bestLap ? 
           (typeof result.bestLap === 'object' ? result.bestLap : { time: result.bestLap, number: null }) : 
           null
@@ -211,8 +211,8 @@ export const getRaceCalendar = async (req: Request, res: Response) => {
         _count: { select: { results: true } },
         // Vincitore della gara MotoGP, mostrato nelle card delle gare concluse
         results: {
-          where: { session: 'RACE', position: 1, rider: { category: 'MOTOGP' } },
-          select: { rider: { select: { name: true, number: true } } },
+          where: { session: 'RACE', position: 1, category: 'MOTOGP' },
+          select: { number: true, rider: { select: { name: true, number: true } } },
           take: 1,
         },
         cancellations: cancellationsSelect,
@@ -222,7 +222,9 @@ export const getRaceCalendar = async (req: Request, res: Response) => {
     const calendar = races.map(race => ({
       ...withCancellationInfo(race),
       hasResults: race._count.results > 0,
-      motogpWinner: race.results[0]?.rider ?? null,
+      motogpWinner: race.results[0]
+        ? { ...race.results[0].rider, number: race.results[0].number ?? race.results[0].rider.number }
+        : null,
       results: undefined,
       _count: undefined,
     }));
@@ -268,11 +270,11 @@ export const getQualifyingResults = async (req: Request, res: Response) => {
 
     // Raggruppa per categoria
     const resultsByCategory = results.reduce((acc: any, result) => {
-      const cat = result.rider.category;
+      const cat = result.category;
       if (!acc[cat]) {
         acc[cat] = [];
       }
-      acc[cat].push(withPublicPosition(result));
+      acc[cat].push(withPublicPosition(withRiderAsRaced(result)));
       return acc;
     }, {});
 

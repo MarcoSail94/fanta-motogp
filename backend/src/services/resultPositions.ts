@@ -12,3 +12,18 @@ export const withPublicPosition = <T extends { position: number | null }>(result
   ...result,
   position: toPublicPosition(result.position),
 });
+
+// Il pilota come correva in quella gara: categoria, team e numero salvati sul risultato
+// prevalgono su quelli attuali della scheda, che seguono solo la stagione in corso
+export const withRiderAsRaced = <
+  R extends { category: string; team?: string; number?: number },
+  T extends { category: string; team: string | null; number: number | null; rider: R }
+>(result: T): T => ({
+  ...result,
+  rider: {
+    ...result.rider,
+    category: result.category,
+    ...(result.rider.team !== undefined ? { team: result.team ?? result.rider.team } : {}),
+    ...(result.rider.number !== undefined ? { number: result.number ?? result.rider.number } : {}),
+  },
+});

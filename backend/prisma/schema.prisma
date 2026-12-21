@@ -247,6 +247,11 @@ model RaceResult {
   fantasyPoints Int       @default(0)
   status        RaceStatus @default(FINISHED)
 
+  // Come correva il pilota in quella gara: la scheda del pilota segue solo la stagione attuale
+  category      Category
+  team          String?
+  number        Int?
+
   // Aggiunta chiave unica per evitare duplicati
   @@unique([raceId, riderId, session])
 }

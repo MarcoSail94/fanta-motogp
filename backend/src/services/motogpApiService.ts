@@ -4,6 +4,7 @@ import { Category, PrismaClient, RiderType, Rider, SessionType, Race } from '@pr
 import { buildRaceScoringPlan, pickApiSession, RaceScoringPlan } from './raceCancellationService';
 import { NOT_CLASSIFIED_POSITION_BASE, toPublicPosition } from './resultPositions';
 import { pickQualifyingSessions, pickSprintQualifyingSession } from './qualifyingSessions';
+import { publishedCategoriesOf, ridersToDeactivate } from './riderRoster';
 
 const prisma = new PrismaClient();
 
@@ -19,7 +20,7 @@ const config: MotoGPApiConfig = {
   broadcastApi: 'https://api.pulselive.motogp.com/motogp/v1'
 };
 
-const CATEGORY_MAPPING: Record<string, Category> = {
+export const CATEGORY_MAPPING: Record<string, Category> = {
   'e8c110ad-64aa-4e8e-8a86-f2f152f6a942': Category.MOTOGP,
   '549640b8-fd9c-4245-acfd-60e4bc38b25c': Category.MOTO2,
   '954f7e65-2ef2-4423-b949-4961cc603e45': Category.MOTO3
@@ -51,6 +52,8 @@ const getRiderType = (apiRider: any): RiderType => {
     }
 };
 
+const SCORING_CATEGORY_ORDER: Category[] = [Category.MOTOGP, Category.MOTO2, Category.MOTO3];
+
 export class MotoGPApiService {
   private axiosInstance = axios.create({
     baseURL: config.baseUrl,
@@ -70,6 +73,8 @@ export class MotoGPApiService {
       console.log(`🔎 Trovati ${riders.length} piloti totali dall'API.`);
       let syncedCount = 0;
       let skippedCount = 0;
+      const apiRiderIds = new Set<string>();
+      const apiCategories: Category[] = [];
 
       for (const apiRider of riders) {
         const riderFullName = `${apiRider.name} ${apiRider.surname}`;
@@ -89,10 +94,14 @@ export class MotoGPApiService {
           continue;
         }
 
+        apiRiderIds.add(apiRider.id);
+        apiCategories.push(category);
+
         const value = this.calculateRiderValue(apiRider);
         const riderType = getRiderType(apiRider);
         const photoUrl = careerStep.pictures?.profile?.main ?? careerStep.pictures?.portrait;
-        const isActive = !!careerStep;
+        // Chi è nell'elenco della stagione è attivo (anche se era stato disattivato)
+        const isActive = true;
 
         await prisma.rider.upsert({
           where: { apiRiderId: apiRider.id },
@@ -123,8 +132,26 @@ export class MotoGPApiService {
         syncedCount++;
       }
       
+      // Pulizia: chi non è più nell'elenco viene disattivato, mai cancellato (resta nello storico)
+      const storedRiders = await prisma.rider.findMany({
+        select: { id: true, apiRiderId: true, category: true, isActive: true, name: true }
+      });
+      const publishedCategories = publishedCategoriesOf(apiCategories);
+      const toDeactivate = ridersToDeactivate(storedRiders, apiRiderIds, publishedCategories);
+      if (toDeactivate.length > 0) {
+        await prisma.rider.updateMany({
+          where: { id: { in: toDeactivate.map(rider => rider.id) } },
+          data: { isActive: false }
+        });
+      }
+      const waiting = SCORING_CATEGORY_ORDER.filter(category => !publishedCategories.has(category));
+
       console.log('🎉 Sincronizzazione piloti completata!');
-      console.log(`📊 Riepilogo: ${syncedCount} piloti sincronizzati, ${skippedCount} piloti scartati.`);
+      console.log(`📊 Riepilogo: ${syncedCount} piloti sincronizzati, ${skippedCount} piloti scartati, ${toDeactivate.length} disattivati.`);
+      if (waiting.length > 0) {
+        console.log(`⏳ Elenco piloti non ancora pubblicato per: ${waiting.join(', ')}. Piloti lasciati invariati.`);
+      }
+      return { synced: syncedCount, skipped: skippedCount, deactivated: toDeactivate.length, waitingCategories: waiting };
     } catch (error) {
       console.error('❌ Errore sincronizzazione piloti:', error);
       throw error;
@@ -413,7 +440,7 @@ export class MotoGPApiService {
       where: {
         raceId,
         session: sessionType,
-        rider: { category }
+        category
       }
     });
     return count > 0;
@@ -720,6 +747,10 @@ export class MotoGPApiService {
       }
 
       const dataToSave = {
+        // Come correva in questa gara: la categoria è quella della sessione importata
+        category,
+        team: result.team_name || rider.team,
+        number: result.rider?.number ?? rider.number,
         position: finalPosition, // Usiamo la posizione calcolata!
         points: result.points || 0,
         status,
@@ -802,7 +833,7 @@ export class MotoGPApiService {
         select: { category: true },
       });
       const plan = buildRaceScoringPlan(
-        allSessionResults.filter(result => result.session === 'RACE').map(result => result.rider.category),
+        allSessionResults.filter(result => result.session === 'RACE').map(result => result.category),
         raceCancellations.map(cancellation => cancellation.category)
       );
 
@@ -830,7 +861,9 @@ export class MotoGPApiService {
       };
 
       allSessionResults.forEach(result => {
-        const category = result.rider.category;
+        // Classifica a cui appartiene il risultato (es. un pilota Moto2 che sostituisce in MotoGP
+        // conta nella classifica MotoGP), non la categoria attuale della scheda
+        const category = result.category;
         
         // TRUCCHETTO INVERSO: Per il calcolo base del FantaMotoGP, trattiamo le posizioni > 100 come DNF/null
         const effectivePosition = toPublicPosition(result.position);
@@ -867,7 +900,7 @@ export class MotoGPApiService {
           raceId, 
           session: 'SPRINT',
           position: { lte: 10, gte: 1 },
-          rider: { category: 'MOTOGP' }
+          category: 'MOTOGP'
         },
         select: { riderId: true, position: true },
         orderBy: { position: 'asc' }
@@ -942,12 +975,16 @@ export class MotoGPApiService {
         for (const lineupRider of lineupToUse.lineupRiders) {
           const rider = lineupRider.rider;
           const predictedPosition = lineupRider.predictedPosition;
+          const raceResult = raceResultsMap.get(rider.id);
+          const sprintResult = sprintResultsMap.get(rider.id);
+          // Slot della formazione: la categoria del pilota in rosa
+          const riderCategory: Category = rider.category;
 
           // Categoria con gara annullata: il pilota resta nel dettaglio ma non concorre al totale
-          if (!plan.scorableCategories.includes(rider.category)) {
+          if (!plan.scorableCategories.includes(riderCategory)) {
             riderScores.push({
               rider: rider.name,
-              riderCategory: rider.category,
+              riderCategory,
               points: 0,
               predicted: predictedPosition,
               actual: null,
@@ -962,11 +999,8 @@ export class MotoGPApiService {
             continue;
           }
           
-          const raceResult = raceResultsMap.get(rider.id);
-          const sprintResult = sprintResultsMap.get(rider.id);
-          
           // Calcolo punti base (solo dalla gara principale)
-          const raceBasePoints = raceResult?.position ?? (maxPositions[rider.category].race + 1);
+          const raceBasePoints = raceResult?.position ?? (maxPositions[riderCategory].race + 1);
           
           // Calcolo malus previsione (solo per la gara principale)
           const racePredictionMalus = Math.abs(predictedPosition - raceBasePoints);
@@ -975,7 +1009,8 @@ export class MotoGPApiService {
           const qualifyingBonus = qualifyingBonusMap.get(rider.id) || 0;
           
           // NUOVO: Bonus Sprint (solo per piloti MotoGP)
-          const sprintBonus = sprintBonusMap.get(rider.id) || 0;
+          // Solo a chi è schierato come pilota MotoGP (non a un pilota Moto2 che sostituisce in MotoGP)
+          const sprintBonus = riderCategory === Category.MOTOGP ? (sprintBonusMap.get(rider.id) || 0) : 0;
           
           // Calcolo totale punti pilota
           const pilotTotalPoints = raceBasePoints + racePredictionMalus + qualifyingBonus + sprintBonus;
@@ -983,7 +1018,7 @@ export class MotoGPApiService {
 
           riderScores.push({
             rider: rider.name,
-            riderCategory: rider.category,
+            riderCategory,
             points: pilotTotalPoints,
             predicted: predictedPosition,
             actual: raceResult?.position ?? raceResult?.status,
