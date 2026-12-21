@@ -3,7 +3,7 @@ import { Request, Response } from 'express';
 import { PrismaClient, Category, RiderType } from '@prisma/client';
 import { validationResult } from 'express-validator';
 import { AuthRequest } from '../middleware/auth';
-import { calculateTotalPoints, loadLeagueStandings } from '../services/standingsService';
+import { calculateTotalPoints, loadLeagueStandings, seasonScoresWhere } from '../services/standingsService';
 
 const prisma = new PrismaClient();
 
@@ -28,30 +28,24 @@ export const getMyTeams = async (req: AuthRequest, res: Response) => {
             rider: true,
           },
         },
-        scores: {
-          orderBy: { race: { gpDate: 'desc' } },
-          take: 5,
-          include: {
-            race: true,
-          },
-        },
       },
     });
-
-    const scoreTotals = teams.length > 0
-      ? await prisma.teamScore.groupBy({
-          by: ['teamId'],
-          where: { teamId: { in: teams.map(team => team.id) } },
-          _sum: { totalPoints: true }
-        })
-      : [];
-    const scoreTotalsByTeam = new Map(
-      scoreTotals.map(score => [score.teamId, score._sum.totalPoints ?? 0])
-    );
 
     // Per ogni team, aggiungi le statistiche e lo stato dello schieramento
     const teamsWithData = await Promise.all(
       teams.map(async (team) => {
+        // Punti e ultimi punteggi contano solo la stagione in corso della lega
+        const seasonWhere = { teamId: team.id, ...seasonScoresWhere(team.league.currentSeason) };
+        const [scores, scoreTotal] = await Promise.all([
+          prisma.teamScore.findMany({
+            where: seasonWhere,
+            orderBy: { race: { gpDate: 'desc' } },
+            take: 5,
+            include: { race: true },
+          }),
+          prisma.teamScore.aggregate({ where: seasonWhere, _sum: { totalPoints: true } }),
+        ]);
+
         let hasLineup = false;
         // Controlla se esiste uno schieramento per la prossima gara
         if (upcomingRace) {
@@ -64,12 +58,13 @@ export const getMyTeams = async (req: AuthRequest, res: Response) => {
         const totalValue = team.riders.reduce((sum, tr) => sum + tr.rider.value, 0);
         const totalPoints = calculateTotalPoints(
           team.startingPoints,
-          scoreTotalsByTeam.get(team.id) ?? 0
+          scoreTotal._sum.totalPoints ?? 0
         );
         const remainingBudget = team.league.budget - totalValue;
 
         return {
           ...team,
+          scores,
           totalValue,
           totalPoints,
           remainingBudget,
@@ -142,7 +137,12 @@ export const getTeamById = async (req: AuthRequest, res: Response) => {
       return res.status(404).json({ error: 'Team non trovato o non autorizzato' });
     }
 
-    res.json({ team });
+    res.json({
+      team: {
+        ...team,
+        scores: team.scores.filter(score => score.race.season === team.league.currentSeason),
+      },
+    });
   } catch (error) {
     console.error('Errore recupero dettaglio team:', error);
     res.status(500).json({ error: 'Errore nel recupero del team' });
@@ -427,7 +427,12 @@ export const getMyTeamInLeague = async (req: AuthRequest, res: Response) => {
   const { leagueId } = req.params;
 
   try {
-    const team = await prisma.team.findFirst({
+    const league = await prisma.league.findUnique({
+      where: { id: leagueId },
+      select: { currentSeason: true },
+    });
+
+    const team = league && await prisma.team.findFirst({
       where: {
         userId,
         leagueId,
@@ -439,6 +444,7 @@ export const getMyTeamInLeague = async (req: AuthRequest, res: Response) => {
           },
         },
         scores: {
+          where: seasonScoresWhere(league.currentSeason),
           orderBy: { calculatedAt: 'desc' },
           take: 5, // Ultimi 5 punteggi
         },

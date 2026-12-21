@@ -4,7 +4,8 @@ import { PrismaClient } from '@prisma/client';
 import { validationResult } from 'express-validator';
 import crypto from 'crypto';
 import { AuthRequest } from '../middleware/auth';
-import { buildLeagueStandings, loadLeagueStandings } from '../services/standingsService';
+import { buildLeagueStandings, keepSeasonScores, loadLeagueStandings, seasonScoresWhere } from '../services/standingsService';
+import { archiveLeagueSeason, resolveActiveSeason, SeasonArchiveError } from '../services/seasonArchiveService';
 import { summarizeRaceCancellations } from '../services/raceCancellationService';
 import { toPublicPosition } from '../services/resultPositions';
 
@@ -42,7 +43,7 @@ export const getMyLeagues = async (req: AuthRequest, res: Response) => {
             scores: {
               include: {
                 race: {
-                  select: { gpDate: true }
+                  select: { gpDate: true, season: true }
                 }
               }
             }
@@ -52,7 +53,7 @@ export const getMyLeagues = async (req: AuthRequest, res: Response) => {
     });
 
     const formattedLeagues = leagues.map(league => {
-      const standings = buildLeagueStandings(league.teams);
+      const standings = buildLeagueStandings(keepSeasonScores(league.teams, league.currentSeason));
       const userTeam = standings.find(team => team.userId === userId);
       const userPosition = userTeam?.position ?? null;
       const userRole = league.members[0]?.role || 'MEMBER';
@@ -65,6 +66,7 @@ export const getMyLeagues = async (req: AuthRequest, res: Response) => {
         maxTeams: league.maxTeams,
         budget: league.budget,
         currentTeams: league._count.teams,
+        currentSeason: league.currentSeason,
         userPoints: userTeam?.totalPoints || 0,
         userPosition,
         role: userRole,
@@ -155,7 +157,7 @@ export const getLeagueById = async (req: AuthRequest, res: Response) => {
 
     const leagueAccess = await prisma.league.findUnique({
       where: { id },
-      select: { isPrivate: true }
+      select: { isPrivate: true, currentSeason: true }
     });
 
     if (!leagueAccess) {
@@ -198,6 +200,7 @@ export const getLeagueById = async (req: AuthRequest, res: Response) => {
               }
             },
             scores: {
+              where: seasonScoresWhere(leagueAccess.currentSeason),
               include: {
                 race: true
               },
@@ -263,10 +266,13 @@ export const createLeague = async (req: AuthRequest, res: Response) => {
       }
     }
 
+    const currentSeason = await resolveActiveSeason(prisma);
+
     const league = await prisma.league.create({
       data: {
         name,
         code,
+        currentSeason,
         isPrivate,
         maxTeams,
         budget,
@@ -587,94 +593,108 @@ export const updateLeagueSettings = async (req: AuthRequest, res: Response) => {
   }
 };
 
-// POST /api/leagues/:id/reset-season - Reset della stagione per una lega
-export const resetLeagueSeason = async (req: AuthRequest, res: Response) => {
+// Verifica l'accesso in lettura a una lega: le private solo per i membri
+const checkLeagueReadAccess = async (leagueId: string, userId: string | undefined) => {
+  const league = await prisma.league.findUnique({
+    where: { id: leagueId },
+    select: { isPrivate: true }
+  });
+  if (!league) return { status: 404, error: 'Lega non trovata' };
+  if (!league.isPrivate) return null;
+  if (!userId) return { status: 401, error: 'Autenticazione richiesta per accedere a questa lega' };
+
+  const membership = await prisma.leagueMember.findUnique({
+    where: { userId_leagueId: { userId, leagueId } },
+    select: { userId: true }
+  });
+  return membership ? null : { status: 403, error: 'Non sei membro di questa lega' };
+};
+
+// POST /api/leagues/:id/archive-season - Archivia la stagione corrente e apre la successiva
+export const archiveSeason = async (req: AuthRequest, res: Response) => {
   const { id } = req.params;
   const userId = req.userId!;
-  
-  // Opzionale: puoi passare nuove date per la stagione
-  const { startDate, endDate } = req.body; 
+  const { startDate, endDate } = req.body;
 
   try {
-    // 1. Verifica che l'utente sia ADMIN della lega
     const member = await prisma.leagueMember.findUnique({
       where: { userId_leagueId: { userId, leagueId: id } },
     });
 
     if (!member || member.role !== 'ADMIN') {
-      return res.status(403).json({ error: 'Solo gli amministratori della lega possono resettare la stagione.' });
+      return res.status(403).json({ error: 'Solo gli amministratori della lega possono archiviare la stagione.' });
     }
 
-    // 2. Esegui il reset in una transazione per garantire l'integrità dei dati
-    await prisma.$transaction(async (tx) => {
-      
-      // Trova tutti i team della lega
-      const leagueTeams = await tx.team.findMany({
-        where: { leagueId: id },
-        select: { id: true }
-      });
-      
-      const teamIds = leagueTeams.map(t => t.id);
-
-      if (teamIds.length > 0) {
-        // A. Elimina tutti i punteggi (TeamScore)
-        await tx.teamScore.deleteMany({
-          where: { teamId: { in: teamIds } }
-        });
-
-        // B. Elimina i dettagli delle formazioni (LineupRider)
-        // Dobbiamo trovare le lineup prima per cancellare i rider collegati
-        const lineups = await tx.raceLineup.findMany({
-          where: { teamId: { in: teamIds } },
-          select: { id: true }
-        });
-        const lineupIds = lineups.map(l => l.id);
-
-        if (lineupIds.length > 0) {
-            await tx.lineupRider.deleteMany({
-                where: { lineupId: { in: lineupIds } }
-            });
-        }
-
-        // C. Elimina le formazioni (RaceLineup)
-        await tx.raceLineup.deleteMany({
-          where: { teamId: { in: teamIds } }
-        });
-
-        // D. Svuota le rose (TeamRider) - Questo restituisce implicitamente il budget
-        await tx.teamRider.deleteMany({
-          where: { teamId: { in: teamIds } }
-        });
-
-        // E. Resetta i punti di partenza a 0 (se usati)
-        await tx.team.updateMany({
-          where: { leagueId: id },
-          data: { startingPoints: 0 }
-        });
-      }
-
-      // F. Se esistono regole di esclusività, libera i piloti per la lega
-      await tx.leagueRider.deleteMany({
-        where: { leagueId: id }
-      });
-
-      // G. Aggiorna le date della lega se fornite (per la nuova stagione)
-      if (startDate || endDate) {
-        await tx.league.update({
-          where: { id },
-          data: {
-            startDate: startDate ? new Date(startDate) : undefined,
-            endDate: endDate ? new Date(endDate) : undefined,
-            teamsLocked: false // Sblocca il mercato automaticamente
-          }
-        });
-      }
+    const { archive, nextSeason } = await archiveLeagueSeason(prisma, id, {
+      startDate: startDate ? new Date(startDate) : undefined,
+      endDate: endDate ? new Date(endDate) : undefined,
     });
 
-    res.json({ success: true, message: 'Stagione resettata con successo. I team sono pronti per il nuovo anno.' });
-
+    res.json({
+      success: true,
+      archivedSeason: archive.season,
+      currentSeason: nextSeason,
+      message: `Stagione ${archive.season} archiviata. Il mercato per il ${nextSeason} è aperto.`
+    });
   } catch (error) {
-    console.error('Errore reset stagione:', error);
-    res.status(500).json({ error: 'Errore durante il reset della stagione.' });
+    if (error instanceof SeasonArchiveError) {
+      return res.status(error.status).json({ error: error.message });
+    }
+    console.error('Errore archiviazione stagione:', error);
+    res.status(500).json({ error: 'Errore durante l\'archiviazione della stagione.' });
+  }
+};
+
+// GET /api/leagues/:id/seasons - Stagioni archiviate della lega (albo d'oro)
+export const getLeagueSeasons = async (req: AuthRequest, res: Response) => {
+  const { id } = req.params;
+
+  try {
+    const denied = await checkLeagueReadAccess(id, req.userId);
+    if (denied) return res.status(denied.status).json({ error: denied.error });
+
+    const archives = await prisma.leagueSeasonArchive.findMany({
+      where: { leagueId: id },
+      orderBy: { season: 'desc' },
+      select: { season: true, archivedAt: true, racesScored: true, standings: true }
+    });
+
+    res.json({
+      seasons: archives.map(({ standings, ...archive }) => {
+        const rows = Array.isArray(standings) ? standings as any[] : [];
+        return { ...archive, teamsCount: rows.length, champion: rows[0] ?? null };
+      })
+    });
+  } catch (error) {
+    console.error('Errore recupero stagioni archiviate:', error);
+    res.status(500).json({ error: 'Errore nel recupero delle stagioni archiviate.' });
+  }
+};
+
+// GET /api/leagues/:id/seasons/:season - Classifica finale e rose di una stagione archiviata
+export const getLeagueSeasonArchive = async (req: AuthRequest, res: Response) => {
+  const { id } = req.params;
+  const season = parseInt(req.params.season, 10);
+
+  if (isNaN(season)) {
+    return res.status(400).json({ error: 'Stagione non valida' });
+  }
+
+  try {
+    const denied = await checkLeagueReadAccess(id, req.userId);
+    if (denied) return res.status(denied.status).json({ error: denied.error });
+
+    const archive = await prisma.leagueSeasonArchive.findUnique({
+      where: { leagueId_season: { leagueId: id, season } }
+    });
+
+    if (!archive) {
+      return res.status(404).json({ error: `Stagione ${season} non archiviata per questa lega.` });
+    }
+
+    res.json({ archive });
+  } catch (error) {
+    console.error('Errore recupero stagione archiviata:', error);
+    res.status(500).json({ error: 'Errore nel recupero della stagione archiviata.' });
   }
 };

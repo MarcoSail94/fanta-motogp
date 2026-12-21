@@ -124,6 +124,25 @@ model League {
   createdAt     DateTime  @default(now())
   startDate     DateTime?
   endDate       DateTime?
+  // Stagione in corso: classifiche e punteggi contano solo le gare di questa stagione
+  currentSeason Int
+  seasonArchives LeagueSeasonArchive[]
+}
+
+// Foto di una stagione chiusa: resta valida anche se poi squadre o utenti cambiano
+model LeagueSeasonArchive {
+  id           String   @id @default(uuid())
+  leagueId     String
+  league       League   @relation(fields: [leagueId], references: [id], onDelete: Cascade)
+  season       Int
+  archivedAt   DateTime @default(now())
+  racesScored  Int
+  standings    Json
+  rosters      Json
+  scoringRules Json
+  budget       Int
+
+  @@unique([leagueId, season])
 }
 
 model LeagueMember {

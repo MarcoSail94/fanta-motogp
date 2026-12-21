@@ -10,6 +10,13 @@ export interface StandingScoreInput {
   };
 }
 
+// Punteggio che conosce la stagione della sua gara, per tenere separate le stagioni
+export interface SeasonScoreInput {
+  race: {
+    season: number;
+  };
+}
+
 export interface StandingTeamInput {
   id: string;
   name: string;
@@ -133,10 +140,34 @@ export const buildLeagueStandings = (
     });
 };
 
+// Tiene di ogni squadra solo i punteggi delle gare della stagione indicata
+export const keepSeasonScores = <S extends SeasonScoreInput, T extends { scores: S[] }>(
+  teams: readonly T[],
+  season: number
+): T[] => teams.map(team => ({
+  ...team,
+  scores: team.scores.filter(score => score.race.season === season)
+}));
+
+// Filtro Prisma dei punteggi di una stagione
+export const seasonScoresWhere = (season: number) => ({ race: { season } });
+
+export const getLeagueCurrentSeason = async (prisma: PrismaClient, leagueId: string) => {
+  const league = await prisma.league.findUnique({
+    where: { id: leagueId },
+    select: { currentSeason: true }
+  });
+  return league?.currentSeason ?? null;
+};
+
 export const loadLeagueStandings = async (
   prisma: PrismaClient,
-  leagueId: string
+  leagueId: string,
+  season?: number
 ) => {
+  const standingsSeason = season ?? await getLeagueCurrentSeason(prisma, leagueId);
+  if (standingsSeason === null) return [];
+
   const teams = await prisma.team.findMany({
     where: { leagueId },
     select: {
@@ -148,6 +179,7 @@ export const loadLeagueStandings = async (
         select: { username: true }
       },
       scores: {
+        where: seasonScoresWhere(standingsSeason),
         select: {
           totalPoints: true,
           raceId: true,

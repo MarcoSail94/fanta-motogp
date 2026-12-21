@@ -30,7 +30,8 @@ import { useAuth } from '../contexts/AuthContext';
 import { useNotification } from '../contexts/NotificationContext';
 import { ScoreBreakdownDialog } from '../components/ScoreBreakdownDialog';
 import { useRealTimeUpdates } from '../hooks/useRealTimeUpdates';
-import { LeagueSeasonReset } from '../components/LeagueSeasonReset';
+import { LeagueSeasonArchive } from '../components/LeagueSeasonArchive';
+import { LeagueSeasonHistory } from '../components/league/LeagueSeasonHistory';
 import { LeagueStatsTab } from '../components/league/LeagueStatsTab';
 import { LeagueTabPanel } from '../components/league/LeagueTabPanel';
 import { MobileStandingCard } from '../components/league/MobileStandingCard';
@@ -111,7 +112,7 @@ export default function LeagueDetailPage() {
   });
 
   // Query dati lega
-  const { data: leagueData, isLoading: loadingLeague, refetch: refetchLeague } = useQuery({
+  const { data: leagueData, isLoading: loadingLeague } = useQuery({
     queryKey: queryKeys.leagues.detail(leagueId),
     queryFn: () => getLeagueDetails(leagueId!),
     enabled: !!leagueId
@@ -124,10 +125,12 @@ export default function LeagueDetailPage() {
     enabled: !!leagueId
   });
 
-  // Query per tutte le gare della stagione
+  // Query per tutte le gare della stagione in corso della lega
+  const leagueSeason: number = leagueData?.league?.currentSeason ?? currentYear;
   const { data: racesData } = useQuery({
-    queryKey: queryKeys.races.all(currentYear),
-    queryFn: () => getAllRaces(currentYear),
+    queryKey: queryKeys.races.all(leagueSeason),
+    queryFn: () => getAllRaces(leagueSeason),
+    enabled: !!leagueData,
   });
 
   // Query lineup per gara selezionata (per visualizzazione)
@@ -641,7 +644,7 @@ export default function LeagueDetailPage() {
       <LeagueTabPanel value={selectedTab} index={0}>
         {standings.length > 0 && (
           <Alert severity="info" variant="outlined" icon={<Info fontSize="small" />} sx={{ mb: 1.5, py: 0 }}>
-            Vince chi fa meno punti
+            Stagione {leagueSeason} · vince chi fa meno punti
           </Alert>
         )}
         {isMobile ? (
@@ -748,6 +751,7 @@ export default function LeagueDetailPage() {
             </Table>
           </TableContainer>
         )}
+        <LeagueSeasonHistory leagueId={leagueId!} />
       </LeagueTabPanel>
 
       {/* Tab: Lineup Gara - Responsive */}
@@ -1131,12 +1135,9 @@ export default function LeagueDetailPage() {
               </Card>
             </Grid>
 
-            {/* NUOVA SEZIONE: RESET STAGIONE */}
+            {/* Chiusura stagione: archivio e nuovo mercato */}
             <Grid size={12}>
-               <LeagueSeasonReset 
-                  leagueId={leagueId!} 
-                  onResetComplete={refetchLeague} 
-               />
+              <LeagueSeasonArchive leagueId={leagueId!} currentSeason={leagueSeason} />
             </Grid>
 
             {/* Info Lega */}

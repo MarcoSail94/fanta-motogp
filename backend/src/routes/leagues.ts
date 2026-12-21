@@ -66,7 +66,7 @@ router.post('/', authenticate, createLeagueValidation, leaguesController.createL
 router.post('/join', authenticate, joinLeagueValidation, leaguesController.joinLeague);
 router.post('/:id/leave', authenticate, leagueIdValidation, leaguesController.leaveLeague);
 router.put('/:id/settings', authenticate, leagueIdValidation, leaguesController.updateLeagueSettings);
-router.post('/:id/reset-season', authenticate, leagueIdValidation, leaguesController.resetLeagueSeason);
+router.post('/:id/archive-season', authenticate, leagueIdValidation, leaguesController.archiveSeason);
 
 // Routes pubbliche
 router.get('/public', publicLeaguesValidation, leaguesController.getPublicLeagues);
@@ -74,6 +74,13 @@ router.get('/public', publicLeaguesValidation, leaguesController.getPublicLeague
 // Le rotte con parametri :id ora sono alla fine
 router.get('/:id', leagueIdValidation, optionalAuth, leaguesController.getLeagueById);
 router.get('/:id/standings', leagueIdValidation, leaguesController.getLeagueStandings);
+router.get('/:id/seasons', leagueIdValidation, optionalAuth, leaguesController.getLeagueSeasons);
+router.get(
+  '/:id/seasons/:season',
+  [...leagueIdValidation, param('season').isInt({ min: 2000 }).withMessage('Stagione non valida')],
+  optionalAuth,
+  leaguesController.getLeagueSeasonArchive
+);
 
 // Rotta per il mobile
 router.get('/:id/race/:raceId/lineups', authenticate, leaguesController.getLeagueRaceLineups);

@@ -97,6 +97,24 @@ export const getLeagueDetails = async (leagueId: string) => {
   return response.data;
 };
 
+export const getLeagueSeasons = async (leagueId: string) => {
+  const response = await api.get(`/leagues/${leagueId}/seasons`);
+  return response.data;
+};
+
+export const getLeagueSeasonArchive = async (leagueId: string, season: number) => {
+  const response = await api.get(`/leagues/${leagueId}/seasons/${season}`);
+  return response.data;
+};
+
+export const archiveLeagueSeason = async (
+  leagueId: string,
+  data: { startDate?: string; endDate?: string }
+) => {
+  const response = await api.post(`/leagues/${leagueId}/archive-season`, data);
+  return response.data;
+};
+
 export const createLeague = async (data: {
   name: string;
   isPrivate: boolean;
