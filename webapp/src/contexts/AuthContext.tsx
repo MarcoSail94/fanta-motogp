@@ -2,6 +2,7 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import api from '../services/api';
+import { releasePushDevice, restorePushDevice } from '../services/pushNotifications';
 
 interface User {
   id: string;
@@ -63,6 +64,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     validateToken();
   }, []);
 
+  const userId = user?.id;
+  useEffect(() => {
+    if (userId) restorePushDevice(userId).catch(error => console.warn('Notifiche push non aggiornate:', error));
+  }, [userId]);
+
   const handleAuthSuccess = (token: string, user: User) => {
     localStorage.setItem('authToken', token);
     localStorage.setItem('user', JSON.stringify(user));
@@ -90,6 +96,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   const logout = () => {
+    if (token) releasePushDevice(token).catch(error => console.warn('Notifiche push non rimosse:', error));
     localStorage.removeItem('authToken');
     localStorage.removeItem('user');
     delete api.defaults.headers.common['Authorization'];

@@ -2,6 +2,8 @@ export const queryKeys = {
   auth: {
     profile: ['profile'] as const,
     stats: ['myStats'] as const,
+    notifications: ['notificationSettings'] as const,
+    pushDevice: (userId?: string) => ['pushDevice', userId] as const,
   },
   teams: {
     mine: ['myTeams'] as const,

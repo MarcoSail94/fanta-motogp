@@ -51,6 +51,37 @@ export const changePassword = async (data: { currentPassword: string; newPasswor
   return response.data;
 };
 
+// Promemoria e notifiche
+export interface NotificationSettings {
+  lineupReminders: boolean;
+  devices: number;
+  emailAvailable: boolean;
+  pushPublicKey: string | null;
+}
+
+export const getNotificationSettings = async (): Promise<NotificationSettings> => {
+  const response = await api.get('/notifications');
+  return response.data;
+};
+
+export const updateNotificationSettings = async (data: { lineupReminders: boolean }) => {
+  const response = await api.put('/notifications', data);
+  return response.data;
+};
+
+export const registerPushDevice = (subscription: PushSubscriptionJSON) => api.post('/notifications/devices', subscription);
+
+// All'uscita il token è già stato tolto dal browser: chi chiama lo passa
+export const removePushDevice = (endpoint: string, token?: string) =>
+  api.delete('/notifications/devices', {
+    data: { endpoint },
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+  });
+
+export const sendTestNotification = async (channel: 'push' | 'email') => {
+  const response = await api.post('/notifications/test', { channel }, { timeout: 30000 });
+  return response.data;
+};
 
 // Teams
 export const getMyTeams = async () => {

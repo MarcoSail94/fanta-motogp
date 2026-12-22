@@ -11,6 +11,7 @@ import riderRoutes from '../backend/src/routes/riders';
 import raceRoutes from '../backend/src/routes/races';
 import lineupRoutes from '../backend/src/routes/lineups';
 import syncRoutes from '../backend/src/routes/sync';
+import notificationRoutes from '../backend/src/routes/notifications';
 
 dotenv.config();
 
@@ -29,6 +30,7 @@ app.use('/api/riders', riderRoutes);
 app.use('/api/races', raceRoutes);
 app.use('/api/lineups', lineupRoutes);
 app.use('/api/sync', syncRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 // Rotta di test per verificare che funzioni
 app.get('/api/health', (req, res) => {

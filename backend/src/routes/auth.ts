@@ -30,6 +30,15 @@ const loginValidation = [
     .withMessage('Password richiesta')
 ];
 
+// L'email riceve i promemoria: deve essere un solo indirizzo valido
+const updateProfileValidation = [
+  body('email')
+    .optional()
+    .trim()
+    .isEmail()
+    .withMessage('Email non valida')
+];
+
 const changePasswordValidation = [
   body('currentPassword')
     .notEmpty()
@@ -45,7 +54,7 @@ router.post('/login', loginValidation, authController.login);
 
 // Routes protette (richiedono autenticazione)
 router.get('/profile', authenticate, authController.getProfile);
-router.put('/profile', authenticate, authController.updateProfile);
+router.put('/profile', authenticate, updateProfileValidation, authController.updateProfile);
 router.post('/change-password', authenticate, changePasswordValidation, authController.changePassword);
 
 export default router;

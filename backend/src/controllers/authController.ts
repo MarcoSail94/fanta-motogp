@@ -174,6 +174,11 @@ export const getProfile = async (req: Request, res: Response) => {
 // Update profilo
 export const updateProfile = async (req: Request, res: Response) => {
   try {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return res.status(400).json({ error: errors.array()[0].msg });
+    }
+
     const userId = (req as any).userId;
     const { username, email } = req.body;
 
@@ -210,7 +215,8 @@ export const updateProfile = async (req: Request, res: Response) => {
         id: true,
         email: true,
         username: true,
-        credits: true
+        credits: true,
+        isAdmin: true
       }
     });
 

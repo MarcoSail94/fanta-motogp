@@ -40,9 +40,46 @@ model User {
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
+  // Promemoria (push o email) quando manca la formazione
+  lineupReminders Boolean @default(true)
+
   teams         Team[]
   leagues       LeagueMember[]
   notifications Notification[]
+  pushSubscriptions PushSubscription[]
+  sentReminders     LineupReminder[]
+}
+
+// Un dispositivo su cui l'utente ha attivato le notifiche push
+model PushSubscription {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+// Promemoria già inviati: la chiave unica evita i doppioni se la pianificazione parte due volte
+model LineupReminder {
+  id      String       @id @default(uuid())
+  userId  String
+  user    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  raceId  String
+  race    Race         @relation(fields: [raceId], references: [id], onDelete: Cascade)
+  slot    ReminderSlot
+  channel String?
+  sentAt  DateTime     @default(now())
+
+  @@unique([userId, raceId, slot])
+}
+
+enum ReminderSlot {
+  DAY_BEFORE
+  LAST_CALL
 }
 
 model Rider {
@@ -183,6 +220,7 @@ model Race {
   leagueRaces   League[]
   cancellations RaceCancellation[]
   sessionReports SessionReport[]
+  lineupReminders LineupReminder[]
 }
 
 // Condizioni e record di una sessione (gara, Sprint, qualifica) per categoria

@@ -9,9 +9,7 @@ import {
   Grid,
   Button,
   TextField,
-  Switch,
   Avatar,
-  Divider,
   List,
   ListItem,
   ListItemText,
@@ -29,14 +27,10 @@ import {
   InputAdornment,
 } from '@mui/material';
 import {
-  Email,
   Lock,
   Edit,
   Save,
   Cancel,
-  Notifications,
-  DarkMode,
-  LightMode,
   EmojiEvents,
   Groups,
   SportsMotorsports,
@@ -61,6 +55,7 @@ import api from '../services/api';
 import { EmptyState } from '../components/ui/EmptyState';
 import { MetricTile } from '../components/ui/MetricTile';
 import { PageHeader } from '../components/ui/PageHeader';
+import { ReminderSettings } from '../components/profile/ReminderSettings';
 
 interface UserStats {
   totalTeams: number;
@@ -96,15 +91,6 @@ export default function ProfilePage() {
     currentPassword: '',
     newPassword: '',
     confirmPassword: ''
-  });
-  
-  const [settings, setSettings] = useState({
-    notificationsEnabled: true,
-    emailNotifications: false,
-    raceReminders: true,
-    resultNotifications: true,
-    leagueUpdates: true,
-    darkMode: false
   });
 
   // Query profilo completo
@@ -168,15 +154,6 @@ export default function ProfilePage() {
       currentPassword: passwordForm.currentPassword,
       newPassword: passwordForm.newPassword
     });
-  };
-
-  const handleSettingChange = (setting: string) => (event: React.ChangeEvent<HTMLInputElement>) => {
-    setSettings(prev => ({
-      ...prev,
-      [setting]: event.target.checked
-    }));
-    
-    notify('Preferenza aggiornata per questa sessione', 'info');
   };
 
   if (loadingProfile) {
@@ -498,104 +475,7 @@ export default function ProfilePage() {
             </CardContent>
           </Card>
 
-          {/* Card Impostazioni */}
-          <Card sx={{ mb: 3 }}>
-            <CardContent>
-              <Typography variant="h6" gutterBottom>
-                Impostazioni
-              </Typography>
-              
-              <List>
-                {/* Notifiche */}
-                <ListItem>
-                  <ListItemIcon>
-                    <Notifications />
-                  </ListItemIcon>
-                  <ListItemText 
-                    primary="Notifiche Push"
-                    secondary="Ricevi notifiche per gare e risultati"
-                  />
-                  <Switch
-                    checked={settings.notificationsEnabled}
-                    onChange={handleSettingChange('notificationsEnabled')}
-                  />
-                </ListItem>
-                
-                <ListItem>
-                  <ListItemIcon>
-                    <Email />
-                  </ListItemIcon>
-                  <ListItemText 
-                    primary="Notifiche Email"
-                    secondary="Ricevi aggiornamenti via email"
-                  />
-                  <Switch
-                    checked={settings.emailNotifications}
-                    onChange={handleSettingChange('emailNotifications')}
-                  />
-                </ListItem>
-
-                <Divider />
-
-                {/* Preferenze Notifiche */}
-                <ListItem>
-                  <ListItemText 
-                    primary="Promemoria Gare"
-                    secondary="Notifica prima dell'inizio delle gare"
-                    inset
-                  />
-                  <Switch
-                    checked={settings.raceReminders}
-                    onChange={handleSettingChange('raceReminders')}
-                    disabled={!settings.notificationsEnabled}
-                  />
-                </ListItem>
-                
-                <ListItem>
-                  <ListItemText 
-                    primary="Risultati Gare"
-                    secondary="Notifica quando sono disponibili i risultati"
-                    inset
-                  />
-                  <Switch
-                    checked={settings.resultNotifications}
-                    onChange={handleSettingChange('resultNotifications')}
-                    disabled={!settings.notificationsEnabled}
-                  />
-                </ListItem>
-                
-                <ListItem>
-                  <ListItemText 
-                    primary="Aggiornamenti Lega"
-                    secondary="Notifica per cambiamenti nelle tue leghe"
-                    inset
-                  />
-                  <Switch
-                    checked={settings.leagueUpdates}
-                    onChange={handleSettingChange('leagueUpdates')}
-                    disabled={!settings.notificationsEnabled}
-                  />
-                </ListItem>
-
-                <Divider />
-
-                {/* Tema */}
-                <ListItem>
-                  <ListItemIcon>
-                    {settings.darkMode ? <DarkMode /> : <LightMode />}
-                  </ListItemIcon>
-                  <ListItemText 
-                    primary="Tema Scuro"
-                    secondary="Attiva il tema scuro dell'applicazione"
-                  />
-                  <Switch
-                    checked={settings.darkMode}
-                    onChange={handleSettingChange('darkMode')}
-                  />
-                </ListItem>
-              </List>
-            </CardContent>
-          </Card>
+          <ReminderSettings />
 
           {/* Card Sicurezza */}
           <Card>
