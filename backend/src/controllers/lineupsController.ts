@@ -35,8 +35,9 @@ export const getLineup = async (req: AuthRequest, res: Response) => {
       },
     });
 
+    // I piloti con i loro tempi solo per la propria squadra: mostrerebbero la rosa degli altri
     const teamWithRiders = await prisma.team.findFirst({
-        where: { id: String(teamId) },
+        where: { id: String(teamId), userId },
         include: { riders: { include: { rider: true } } }
     });
 

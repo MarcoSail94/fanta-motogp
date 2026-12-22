@@ -3,6 +3,7 @@ import { Request, Response } from 'express';
 import { PrismaClient, Category, RiderType } from '@prisma/client';
 import { validationResult } from 'express-validator';
 import { AuthRequest } from '../middleware/auth';
+import { checkLeagueReadAccess } from '../services/leagueAccess';
 import { calculateTotalPoints, loadLeagueStandings, seasonScoresWhere } from '../services/standingsService';
 
 const prisma = new PrismaClient();
@@ -411,6 +412,9 @@ export const getTeamStandings = async (req: AuthRequest, res: Response) => {
     if (!team) {
       return res.status(404).json({ error: 'Team non trovato' });
     }
+
+    const denied = await checkLeagueReadAccess(prisma, team.leagueId, req.userId);
+    if (denied) return res.status(denied.status).json({ error: denied.error });
 
     const standings = (await loadLeagueStandings(prisma, team.leagueId))
       .map(standing => ({

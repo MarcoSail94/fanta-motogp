@@ -1,9 +1,10 @@
 // backend/src/controllers/leaguesController.ts
-import { Request, Response } from 'express';
+import { Response } from 'express';
 import { PrismaClient } from '@prisma/client';
 import { validationResult } from 'express-validator';
 import crypto from 'crypto';
 import { AuthRequest } from '../middleware/auth';
+import { checkLeagueReadAccess } from '../services/leagueAccess';
 import { buildLeagueStandings, keepSeasonScores, loadLeagueStandings, seasonScoresWhere } from '../services/standingsService';
 import { archiveLeagueSeason, resolveActiveSeason, SeasonArchiveError } from '../services/seasonArchiveService';
 import { getLineupDeadline } from '../services/raceWeekendWindow';
@@ -156,29 +157,13 @@ export const getLeagueById = async (req: AuthRequest, res: Response) => {
     const { id } = req.params;
     const userId = req.userId;
 
-    const leagueAccess = await prisma.league.findUnique({
+    const denied = await checkLeagueReadAccess(prisma, id, userId);
+    if (denied) return res.status(denied.status).json({ error: denied.error });
+
+    const { currentSeason } = await prisma.league.findUniqueOrThrow({
       where: { id },
-      select: { isPrivate: true, currentSeason: true }
+      select: { currentSeason: true }
     });
-
-    if (!leagueAccess) {
-      return res.status(404).json({ error: 'Lega non trovata' });
-    }
-
-    if (leagueAccess.isPrivate) {
-      if (!userId) {
-        return res.status(401).json({ error: 'Autenticazione richiesta per accedere a questa lega' });
-      }
-
-      const membership = await prisma.leagueMember.findUnique({
-        where: { userId_leagueId: { userId, leagueId: id } },
-        select: { userId: true }
-      });
-
-      if (!membership) {
-        return res.status(403).json({ error: 'Non sei membro di questa lega' });
-      }
-    }
 
     const league = await prisma.league.findUnique({
       where: { id },
@@ -201,7 +186,7 @@ export const getLeagueById = async (req: AuthRequest, res: Response) => {
               }
             },
             scores: {
-              where: seasonScoresWhere(leagueAccess.currentSeason),
+              where: seasonScoresWhere(currentSeason),
               include: {
                 race: true
               },
@@ -396,9 +381,13 @@ export const leaveLeague = async (req: AuthRequest, res: Response) => {
 };
 
 // GET /api/leagues/:id/standings - Classifica completa lega
-export const getLeagueStandings = async (req: Request, res: Response) => {
+export const getLeagueStandings = async (req: AuthRequest, res: Response) => {
   try {
     const { id } = req.params;
+
+    const denied = await checkLeagueReadAccess(prisma, id, req.userId);
+    if (denied) return res.status(denied.status).json({ error: denied.error });
+
     const standings = await loadLeagueStandings(prisma, id);
 
     res.json({ standings });
@@ -412,6 +401,9 @@ export const getLeagueStandings = async (req: Request, res: Response) => {
 export const getLeagueRaceLineups = async (req: AuthRequest, res: Response) => {
   try {
     const { id: leagueId, raceId } = req.params;
+
+    const denied = await checkLeagueReadAccess(prisma, leagueId, req.userId);
+    if (denied) return res.status(denied.status).json({ error: denied.error });
 
     // Controlla la regola di visibilità della lega prima di verificare la deadline
     const league = await prisma.league.findUnique({
@@ -491,6 +483,9 @@ export const getLeagueRaceLineupsForWeb = async (req: AuthRequest, res: Response
     try {
         const { id: leagueId, raceId } = req.params;
         const userId = req.userId!;
+
+        const denied = await checkLeagueReadAccess(prisma, leagueId, userId);
+        if (denied) return res.status(denied.status).json({ error: denied.error });
 
         const league = await prisma.league.findUnique({
             where: { id: leagueId },
@@ -594,23 +589,6 @@ export const updateLeagueSettings = async (req: AuthRequest, res: Response) => {
   }
 };
 
-// Verifica l'accesso in lettura a una lega: le private solo per i membri
-const checkLeagueReadAccess = async (leagueId: string, userId: string | undefined) => {
-  const league = await prisma.league.findUnique({
-    where: { id: leagueId },
-    select: { isPrivate: true }
-  });
-  if (!league) return { status: 404, error: 'Lega non trovata' };
-  if (!league.isPrivate) return null;
-  if (!userId) return { status: 401, error: 'Autenticazione richiesta per accedere a questa lega' };
-
-  const membership = await prisma.leagueMember.findUnique({
-    where: { userId_leagueId: { userId, leagueId } },
-    select: { userId: true }
-  });
-  return membership ? null : { status: 403, error: 'Non sei membro di questa lega' };
-};
-
 // POST /api/leagues/:id/archive-season - Archivia la stagione corrente e apre la successiva
 export const archiveSeason = async (req: AuthRequest, res: Response) => {
   const { id } = req.params;
@@ -651,7 +629,7 @@ export const getLeagueSeasons = async (req: AuthRequest, res: Response) => {
   const { id } = req.params;
 
   try {
-    const denied = await checkLeagueReadAccess(id, req.userId);
+    const denied = await checkLeagueReadAccess(prisma, id, req.userId);
     if (denied) return res.status(denied.status).json({ error: denied.error });
 
     const archives = await prisma.leagueSeasonArchive.findMany({
@@ -682,7 +660,7 @@ export const getLeagueSeasonArchive = async (req: AuthRequest, res: Response) =>
   }
 
   try {
-    const denied = await checkLeagueReadAccess(id, req.userId);
+    const denied = await checkLeagueReadAccess(prisma, id, req.userId);
     if (denied) return res.status(denied.status).json({ error: denied.error });
 
     const archive = await prisma.leagueSeasonArchive.findUnique({

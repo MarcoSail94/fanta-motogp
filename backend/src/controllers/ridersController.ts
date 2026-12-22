@@ -2,6 +2,7 @@
 import { Request, Response } from 'express';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { validationResult } from 'express-validator';
+import { getLineupDeadline } from '../services/raceWeekendWindow';
 import { toPublicPosition } from '../services/resultPositions';
 import {
   buildRounds,
@@ -356,13 +357,23 @@ export const getRiderStats = async (req: Request, res: Response) => {
       }
     }
 
-    // Fanta: formazioni scelte (non quelle di riserva) in cui era schierato, in tutte le leghe
+    // Fanta: formazioni scelte (non quelle di riserva) in cui era schierato, in tutte le leghe.
+    // Solo delle gare con la scadenza passata: prima, il numero direbbe agli avversari chi è in formazione
+    const now = new Date();
+    const seasonRaces = await prisma.race.findMany({
+      where: { season },
+      select: { id: true, startDate: true, sprintDate: true },
+    });
+    const closedLineups = {
+      isFallback: false,
+      raceId: { in: seasonRaces.filter(race => getLineupDeadline(race) < now).map(race => race.id) },
+    };
     const [picks, totalLineups] = await Promise.all([
       prisma.lineupRider.findMany({
-        where: { riderId, lineup: { isFallback: false, race: { season } } },
+        where: { riderId, lineup: closedLineups },
         select: { predictedPosition: true, lineup: { select: { raceId: true } } },
       }),
-      prisma.raceLineup.count({ where: { isFallback: false, race: { season } } }),
+      prisma.raceLineup.count({ where: closedLineups }),
     ]);
     const finishByRace = new Map(rounds.map(row => [row.raceId, row.race]));
     const prediction = predictionStats(picks.map(pick => ({
