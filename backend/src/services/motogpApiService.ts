@@ -7,6 +7,7 @@ import { pickQualifyingSessions, pickSprintQualifyingSession } from './qualifyin
 import { publishedCategoriesOf, ridersToDeactivate } from './riderRoster';
 import { isSeasonNotFoundError } from './calendarSeasons';
 import { buildSessionReport, DetailSession, resultDetails } from './sessionDetails';
+import { missingRiderScores, PENALTY_PREDICTION } from './missingRiders';
 
 const prisma = new PrismaClient();
 
@@ -1029,7 +1030,7 @@ export class MotoGPApiService {
                 lineupToUse = {
                     lineupRiders: penaltyRiders.map(tr => ({
                         rider: tr.rider,
-                        predictedPosition: 30 
+                        predictedPosition: PENALTY_PREDICTION
                     }))
                 } as any;
                 calculationNotes = `Nessuno schieramento trovato, applicata penalità massima (fallback).`;
@@ -1037,7 +1038,7 @@ export class MotoGPApiService {
         }
         
         let totalTeamPoints = 0;
-        const riderScores = [];
+        const riderScores: any[] = [];
 
         for (const lineupRider of lineupToUse.lineupRiders) {
           const rider = lineupRider.rider;
@@ -1101,7 +1102,21 @@ export class MotoGPApiService {
           });
         }
         
-        const notes = [calculationNotes, cancellationNote].filter(Boolean).join(' ') || null;
+        // Slot senza pilota: vince chi fa meno punti, quindi vanno penalizzati e non lasciati a 0
+        const missingScores = missingRiderScores(
+          lineupToUse.lineupRiders.map(lineupRider => lineupRider.rider.category),
+          plan.scorableCategories,
+          Object.fromEntries(Object.entries(maxPositions).map(([category, max]) => [category, max.race]))
+        );
+        for (const missing of missingScores) {
+          totalTeamPoints += missing.points;
+          riderScores.push(missing);
+        }
+        const missingNote = missingScores.length > 0
+          ? `Slot senza pilota: ${missingScores.length}, contati come non classificati.`
+          : null;
+
+        const notes = [calculationNotes, missingNote, cancellationNote].filter(Boolean).join(' ') || null;
 
         await prisma.teamScore.upsert({
           where: { teamId_raceId_session: { teamId: team.id, raceId, session: SessionType.RACE } },

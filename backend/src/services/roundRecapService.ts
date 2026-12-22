@@ -15,10 +15,10 @@ const toPick = (score: any): RiderPick => ({
 });
 
 // Scelta migliore e peggiore della giornata dai riderScores salvati nel TeamScore:
-// vince chi fa meno punti, i piloti esclusi (gara annullata) non contano
+// vince chi fa meno punti, i piloti esclusi (gara annullata) e gli slot vuoti non contano
 export const pickBestAndWorst = (riderScores: unknown) => {
   const scores = Array.isArray(riderScores)
-    ? riderScores.filter((score: any) => score && !score.excluded && typeof score.points === 'number')
+    ? riderScores.filter((score: any) => score && !score.excluded && !score.missing && typeof score.points === 'number')
     : [];
 
   if (scores.length === 0) return { bestPick: null, worstPick: null };

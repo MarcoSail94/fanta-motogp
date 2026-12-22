@@ -975,23 +975,28 @@ export default function LeagueDetailPage() {
                             })}
                           </Stack>
 
-                          {teamLineup.riderScores && teamLineup.riderScores.length > 0 && (
-                            <Button
-                              size="small"
-                              fullWidth
-                              variant="outlined"
-                              onClick={() => handleShowScoreBreakdown(teamLineup)}
-                              startIcon={<BarChart />}
-                              sx={{ mt: 2 }}
-                            >
-                              Analisi Punti
-                            </Button>
-                          )}
                         </>
+                      ) : teamLineup.riderScores?.length > 0 ? (
+                        <Alert severity="warning" variant="outlined">
+                          Nessuna formazione per questa gara: punti assegnati come penalità
+                        </Alert>
                       ) : (
                         <Alert severity="info" variant="outlined">
                           Lineup non ancora impostato
                         </Alert>
+                      )}
+
+                      {teamLineup.riderScores?.length > 0 && (
+                        <Button
+                          size="small"
+                          fullWidth
+                          variant="outlined"
+                          onClick={() => handleShowScoreBreakdown(teamLineup)}
+                          startIcon={<BarChart />}
+                          sx={{ mt: 2 }}
+                        >
+                          Analisi Punti
+                        </Button>
                       )}
                     </CardContent>
                   </Card>

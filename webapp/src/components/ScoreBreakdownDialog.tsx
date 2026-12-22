@@ -79,7 +79,9 @@ function RiderScoreCard({ score, accent, hasScores }: { score: any; accent: stri
       ) : (
         <>
           <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.25 }}>
-            Previsto {formatPosition(score.predicted)} · arrivato {hasScores ? formatPosition(score.actual) : 'in attesa'}
+            {score.missing
+              ? "Nessun pilota schierato: penalità d'ufficio"
+              : `Previsto ${formatPosition(score.predicted)} · arrivato ${hasScores ? formatPosition(score.actual) : 'in attesa'}`}
             {showSprint && ` · Sprint ${formatPosition(score.sprintPosition)}`}
           </Typography>
           {hasScores && (
@@ -119,7 +121,8 @@ export function ScoreBreakdownDialog({ open, onClose, lineupData }: ScoreBreakdo
 
   const displayData = hasScores
     ? riderScores.map((score: any) => {
-      const lineupRider = findLineupRider(score);
+      // Slot senza pilota: penalità d'ufficio, nessun pilota della formazione da cercare
+      const lineupRider = score.missing ? undefined : findLineupRider(score);
       return {
         ...score,
         rider: score.rider || lineupRider?.rider?.name || '-',
@@ -275,7 +278,7 @@ export function ScoreBreakdownDialog({ open, onClose, lineupData }: ScoreBreakdo
                         </Avatar>
                         <Box sx={{ minWidth: 0 }}>
                           <Typography variant="body2" fontWeight={800} noWrap>
-                            {score.rider.split(' ').pop()}
+                            {score.missing ? score.rider : score.rider.split(' ').pop()}
                           </Typography>
                           <Typography variant="caption" color="text.secondary">
                             {categoryLabel(score.riderCategory)}
@@ -406,6 +409,9 @@ export function ScoreBreakdownDialog({ open, onClose, lineupData }: ScoreBreakdo
               </Typography>
               <Typography variant="caption" component="div">
                 • <strong>Non classificati:</strong> Ultimo + 1
+              </Typography>
+              <Typography variant="caption" component="div">
+                • <strong>Slot vuoto:</strong> chi non ha un pilota da schierare prende 30 punti, come un non classificato pronosticato 30°
               </Typography>
               <Typography variant="caption" component="div">
                 • <strong>Gara annullata:</strong> i piloti di quella categoria non contano; se sono annullate le gare di tutte le categorie, la giornata è annullata
