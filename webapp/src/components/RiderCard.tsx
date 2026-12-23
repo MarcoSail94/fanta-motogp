@@ -1,8 +1,10 @@
-import { Card, CardActionArea, CardMedia, Typography, Box, Chip, Stack, Divider } from '@mui/material';
+import { useState } from 'react';
+import { Card, CardActionArea, Typography, Box, Chip, Stack, Divider } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
 import { Euro, Speed, Star } from '@mui/icons-material';
 import type { Rider } from '../types';
 import { categoryLabel } from '../utils/categories';
+import { riderPhoto } from '../utils/riderPhoto';
 
 const categoryColors = {
   MOTOGP: '#E60023',
@@ -18,6 +20,12 @@ const categoryGradients = {
 
 export function RiderCard({ rider }: { rider: Rider }) {
   const navigate = useNavigate();
+  const [smallPhotoFailed, setSmallPhotoFailed] = useState(false);
+
+  const initials = rider.name.split(' ').map(n => n[0]).join('');
+  const photo = rider.photoUrl
+    ? (smallPhotoFailed ? rider.photoUrl : riderPhoto(rider.photoUrl))
+    : `https://via.placeholder.com/400x500/1E1E1E/FFFFFF?text=${initials}`;
 
   return (
     <Card 
@@ -49,12 +57,17 @@ export function RiderCard({ rider }: { rider: Rider }) {
         sx={{ flex: 1, display: 'flex', flexDirection: 'column' }}
       >
         <Box sx={{ position: 'relative', width: '100%', paddingTop: '125%' }}>
-          <CardMedia
+          {/* Solo le foto vicine allo schermo. "loading" va prima di "src", o Safari e Firefox le scaricano tutte subito */}
+          <Box
             component="img"
-            image={rider.photoUrl || `https://via.placeholder.com/400x500/1E1E1E/FFFFFF?text=${rider.name.split(' ').map(n => n[0]).join('')}`}
+            loading="lazy"
+            decoding="async"
+            src={photo}
             alt={rider.name}
             className="rider-image"
+            onError={() => setSmallPhotoFailed(true)}
             sx={{
+              display: 'block',
               position: 'absolute',
               top: 0,
               left: 0,

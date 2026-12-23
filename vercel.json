@@ -2,6 +2,15 @@
   "buildCommand": "npm run vercel-build",
   "regions": ["fra1"],
   "outputDirectory": "webapp/dist",
+  "images": {
+    "sizes": [640],
+    "qualities": [75],
+    "formats": ["image/webp"],
+    "minimumCacheTTL": 2678400,
+    "remotePatterns": [
+      { "protocol": "https", "hostname": "photos.motogp.com", "pathname": "^/riders/.*$" }
+    ]
+  },
   "crons": [
     { "path": "/api/notifications/cron/lineup-reminders", "schedule": "0 6 * * *" },
     { "path": "/api/notifications/cron/lineup-reminders", "schedule": "0 7 * * *" },

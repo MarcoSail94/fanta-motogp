@@ -30,6 +30,7 @@ import { MetricTile } from '../components/ui/MetricTile';
 import { categoryLabel } from '../utils/categories';
 import { RiderSeasonChart, STATUS_LABELS, type SeasonRound } from '../components/rider/RiderSeasonChart';
 import { shortRaceName } from '../utils/raceNames';
+import { riderPhoto } from '../utils/riderPhoto';
 
 interface SeasonStats {
   races: number;
@@ -192,7 +193,7 @@ export default function RiderDetailPage() {
       >
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2.5} alignItems={{ xs: 'flex-start', sm: 'center' }}>
           <Avatar
-            src={rider.photoUrl || undefined}
+            src={rider.photoUrl ? riderPhoto(rider.photoUrl) : undefined}
             sx={{
               width: { xs: 88, sm: 118 },
               height: { xs: 88, sm: 118 },
@@ -201,6 +202,8 @@ export default function RiderDetailPage() {
               fontWeight: 900,
               border: '1px solid rgba(255,255,255,0.24)',
               boxShadow: `0 18px 44px ${accent}33`,
+              // La foto è a figura intera: nel cerchio si inquadra il viso
+              '& .MuiAvatar-img': { objectPosition: 'top', transform: 'scale(2.2)', transformOrigin: 'top' },
             }}
           >
             {riderInitials}
