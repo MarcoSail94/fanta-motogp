@@ -1,217 +1,248 @@
+// webapp/src/components/league/LeagueStatsTab.tsx
+// Statistiche di una stagione della lega: chi vince le giornate, con quali piloti e in quali categorie
+import { useState } from 'react';
 import {
-  Avatar,
+  Alert,
   Box,
-  Card,
-  CardContent,
-  Chip,
+  Button,
+  ButtonBase,
+  CircularProgress,
+  Divider,
   Grid,
-  LinearProgress,
-  List,
-  ListItem,
-  ListItemAvatar,
-  ListItemText,
-  Paper,
+  Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow,
+  ToggleButton,
+  ToggleButtonGroup,
   Typography,
 } from '@mui/material';
-import { format } from 'date-fns';
-import { it } from 'date-fns/locale';
+import { BarChart, ChevronRight, EmojiEvents, Insights, SportsMotorsports, SportsScore } from '@mui/icons-material';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { getLeagueStats } from '../../services/api';
+import { queryKeys } from '../../services/queryKeys';
+import type { Category, LeagueTeamStats, RoundWinner } from '../../types';
 import { categoryLabel } from '../../utils/categories';
+import { decimal, roundsText } from '../../utils/numbers';
+import { shortRaceName } from '../../utils/raceNames';
+import { TopRiders } from '../TopRiders';
+import { EmptyState } from '../ui/EmptyState';
+import { StatCard } from '../ui/StatCard';
 
-type CategoryName = 'MOTOGP' | 'MOTO2' | 'MOTO3';
+const CATEGORIES: Category[] = ['MOTOGP', 'MOTO2', 'MOTO3'];
+const RECENT_ROUNDS = 5;
+// Lo stesso blu dei grafici dei piloti
+const BAR_COLOR = '#338ced';
 
-interface RaceStat {
-  raceId: string;
-  raceName: string;
-  raceDate: string;
-  topTeam: string;
-  topPoints: number;
+function TeamWins({ teams, userId }: { teams: LeagueTeamStats[]; userId?: string }) {
+  const mostWins = Math.max(...teams.map(team => team.wins));
+
+  return (
+    <StatCard title="Giornate vinte" icon={<EmojiEvents color="warning" />}>
+      <Stack spacing={1.5}>
+        {teams.map(team => (
+          <Box key={team.teamId}>
+            <Stack direction="row" spacing={1} alignItems="baseline" justifyContent="space-between">
+              <Typography variant="body2" fontWeight={team.userId === userId ? 900 : 600} noWrap>
+                {team.teamName}{team.userId === userId && ' (tu)'}
+              </Typography>
+              <Typography fontWeight={900} sx={{ fontVariantNumeric: 'tabular-nums' }}>{team.wins}</Typography>
+            </Stack>
+            <Box aria-hidden sx={{ height: 6, my: 0.5, borderRadius: 1, bgcolor: 'rgba(255,255,255,0.08)' }}>
+              <Box sx={{ height: '100%', width: `${(team.wins / mostWins) * 100}%`, borderRadius: 1, bgcolor: BAR_COLOR }} />
+            </Box>
+            <Typography variant="caption" color="text.secondary" component="div">
+              media {decimal(team.average)}
+              {team.best !== null && ` · migliore ${decimal(team.best)}`}
+              {team.worst !== null && ` · peggiore ${decimal(team.worst)}`}
+            </Typography>
+          </Box>
+        ))}
+      </Stack>
+    </StatCard>
+  );
 }
 
-interface PopularRider {
-  riderId: string;
-  riderName: string;
-  teamCount: number;
+function RoundWinners({ winners, onOpenRace }: { winners: RoundWinner[]; onOpenRace?: (raceId: string) => void }) {
+  const [showAll, setShowAll] = useState(false);
+  const shown = showAll ? winners : winners.slice(0, RECENT_ROUNDS);
+
+  return (
+    <StatCard title="Vincitori di giornata" icon={<SportsScore color="primary" />}>
+      <Stack divider={<Divider />}>
+        {shown.map(({ raceId, name, round, points, teams, margin }) => (
+          <ButtonBase
+            key={raceId}
+            disabled={!onOpenRace}
+            onClick={() => onOpenRace?.(raceId)}
+            sx={{ width: '100%', py: 1, gap: 1.5, textAlign: 'left', justifyContent: 'space-between', borderRadius: 1 }}
+          >
+            <Box sx={{ flexShrink: 0, maxWidth: '45%' }}>
+              <Typography variant="body2" fontWeight={800} noWrap>{shortRaceName(name)}</Typography>
+              <Typography variant="caption" color="text.secondary" component="div">R{round}</Typography>
+            </Box>
+            <Box sx={{ minWidth: 0, flexGrow: 1, textAlign: 'right' }}>
+              <Typography variant="body2" fontWeight={800} noWrap>{teams.map(team => team.teamName).join(', ')}</Typography>
+              <Typography variant="caption" color="text.secondary" component="div" noWrap>
+                {decimal(points)} pt, {margin === null ? 'a pari merito' : `${decimal(margin)} meno del 2°`}
+              </Typography>
+            </Box>
+            {onOpenRace && <ChevronRight fontSize="small" sx={{ color: 'text.secondary', flexShrink: 0 }} />}
+          </ButtonBase>
+        ))}
+      </Stack>
+      {winners.length > RECENT_ROUNDS && (
+        <Button size="small" fullWidth onClick={() => setShowAll(!showAll)} sx={{ mt: 1 }}>
+          {showAll ? 'Mostra solo le ultime' : `Mostra tutte e ${winners.length}`}
+        </Button>
+      )}
+    </StatCard>
+  );
 }
 
-interface CategoryStats {
-  avg: number;
-  min: number;
-  max: number;
-}
+function CategoryAverages({ teams, userId }: { teams: LeagueTeamStats[]; userId?: string }) {
+  const rows = [...teams]
+    .sort((a, b) => a.average - b.average)
+    .map(({ byCategory, average, ...team }) => ({ ...team, values: [...CATEGORIES.map(category => byCategory[category]), average] }));
+  // Il più basso di ogni colonna e la media delle squadre
+  const columns = [...CATEGORIES.map(categoryLabel), 'Totale'].map((label, index) => {
+    const values = rows.map(row => row.values[index]).filter((value): value is number => value !== null);
+    return {
+      label,
+      best: values.length > 0 ? Math.min(...values) : null,
+      average: values.length > 0 ? values.reduce((sum, value) => sum + value, 0) / values.length : null,
+    };
+  });
+  const comparable = rows.length > 1;
 
-interface LeagueStatsData {
-  raceStats?: RaceStat[];
-  popularRiders?: PopularRider[];
-  categoryStats?: Partial<Record<CategoryName, CategoryStats>>;
+  return (
+    <StatCard title="Punti medi per categoria" icon={<Insights color="primary" />}>
+      <Table
+        size="small"
+        aria-label="Punti medi a giornata di ogni squadra, per categoria"
+        sx={{
+          '& .MuiTableCell-root': { px: { xs: 0.5, sm: 2 }, fontSize: { xs: '0.8rem', sm: '0.875rem' }, fontVariantNumeric: 'tabular-nums' },
+          '& .MuiTableCell-root:first-of-type': { pl: 0 },
+        }}
+      >
+        <TableHead>
+          <TableRow>
+            <TableCell>Team</TableCell>
+            {columns.map(({ label }) => <TableCell key={label} align="right">{label}</TableCell>)}
+          </TableRow>
+        </TableHead>
+        <TableBody>
+          {rows.map(row => (
+            <TableRow key={row.teamId}>
+              {/* Il nome si accorcia per lasciare sempre posto ai numeri */}
+              <TableCell sx={{ width: '100%', maxWidth: 0, fontWeight: row.userId === userId ? 900 : 600 }}>
+                <Typography variant="inherit" noWrap title={row.teamName}>{row.teamName}</Typography>
+              </TableCell>
+              {columns.map(({ label, best }, index) => {
+                const isBest = comparable && row.values[index] !== null && row.values[index] === best;
+                return (
+                  <TableCell key={label} align="right" sx={isBest ? { color: 'success.main', fontWeight: 900 } : undefined}>
+                    {decimal(row.values[index])}
+                  </TableCell>
+                );
+              })}
+            </TableRow>
+          ))}
+          {comparable && (
+            <TableRow sx={{ '& .MuiTableCell-root': { color: 'text.secondary', borderBottom: 0 } }}>
+              <TableCell>Media</TableCell>
+              {columns.map(({ label, average }) => <TableCell key={label} align="right">{decimal(average)}</TableCell>)}
+            </TableRow>
+          )}
+        </TableBody>
+      </Table>
+      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+        Punti dei due piloti schierati in ogni categoria, in media a giornata.{comparable && ' In verde la squadra migliore.'}
+      </Typography>
+    </StatCard>
+  );
 }
 
 interface LeagueStatsTabProps {
-  leagueData?: LeagueStatsData;
-  league: {
-    currentTeams?: number;
-    teams?: unknown[];
-  };
-  isMobile: boolean;
+  leagueId: string;
+  userId?: string;
+  // Apre formazioni e punti di una giornata
+  onOpenRace: (raceId: string) => void;
 }
 
-const CATEGORIES: CategoryName[] = ['MOTOGP', 'MOTO2', 'MOTO3'];
-const EMPTY_CATEGORY_STATS: CategoryStats = { avg: 0, max: 0, min: 0 };
+export function LeagueStatsTab({ leagueId, userId, onOpenRace }: LeagueStatsTabProps) {
+  const [selectedSeason, setSelectedSeason] = useState<number | null>(null);
+  const { data, isLoading, isPlaceholderData } = useQuery({
+    queryKey: queryKeys.leagues.stats(leagueId, selectedSeason),
+    queryFn: () => getLeagueStats(leagueId, selectedSeason ?? undefined),
+    // Cambiando stagione resta la vista precedente, attenuata, finché arrivano i dati nuovi
+    placeholderData: keepPreviousData,
+  });
 
-export function LeagueStatsTab({ leagueData, league, isMobile }: LeagueStatsTabProps) {
-  const raceStats = leagueData?.raceStats ?? [];
-  const popularRiders = leagueData?.popularRiders ?? [];
-  const currentTeams = league.currentTeams ?? league.teams?.length ?? 0;
+  if (isLoading) {
+    return <Box display="flex" justifyContent="center" py={6}><CircularProgress /></Box>;
+  }
+
+  if (!data) {
+    return <Alert severity="warning">Statistiche temporaneamente non disponibili.</Alert>;
+  }
+
+  const { season, seasons, currentSeason, stats } = data;
+
+  if (!stats) {
+    return (
+      <EmptyState
+        icon={<BarChart sx={{ fontSize: 46 }} />}
+        title="Statistiche in arrivo"
+        description="Compaiono con i punteggi della prima giornata."
+      />
+    );
+  }
 
   return (
-    <Grid container spacing={isMobile ? 2 : 3}>
-      <Grid size={{ xs: 12, md: 6}}>
-        <Card>
-          <CardContent>
-            <Typography
-              variant={isMobile ? 'subtitle1' : 'h6'}
-              gutterBottom
-              fontWeight="bold"
-            >
-              Top Scorer per Gara
-            </Typography>
-            {raceStats.length > 0 ? (
-              <List dense={isMobile}>
-                {raceStats.map((stat) => (
-                  <ListItem key={stat.raceId}>
-                    <ListItemText
-                      primary={stat.raceName}
-                      secondary={`Winner: ${stat.topTeam} - ${stat.topPoints} pt`}
-                      primaryTypographyProps={{
-                        fontSize: isMobile ? '0.875rem' : '1rem'
-                      }}
-                    />
-                    <Chip
-                      label={format(new Date(stat.raceDate), 'dd/MM', { locale: it })}
-                      size="small"
-                    />
-                  </ListItem>
-                ))}
-              </List>
-            ) : (
-              <Typography variant="body2" color="text.secondary">
-                Nessuna statistica disponibile
-              </Typography>
-            )}
-          </CardContent>
-        </Card>
-      </Grid>
+    <Box sx={{ opacity: isPlaceholderData ? 0.55 : 1, transition: 'opacity 0.2s ease' }}>
+      <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap" useFlexGap sx={{ mb: 2 }}>
+        {seasons.length > 1 && (
+          <ToggleButtonGroup
+            exclusive
+            size="small"
+            value={season}
+            onChange={(_, value) => value !== null && setSelectedSeason(value)}
+            aria-label="Stagione"
+          >
+            {seasons.map(year => (
+              <ToggleButton key={year} value={year} sx={{ px: 2, fontWeight: 800 }}>{year}</ToggleButton>
+            ))}
+          </ToggleButtonGroup>
+        )}
+        <Typography variant="body2" color="text.secondary">
+          Stagione {season}, {roundsText(stats.roundsPlayed)}. Vince chi fa meno punti.
+        </Typography>
+      </Stack>
 
-      <Grid size={{ xs: 12, md: 6}}>
-        <Card>
-          <CardContent>
-            <Typography
-              variant={isMobile ? 'subtitle1' : 'h6'}
-              gutterBottom
-              fontWeight="bold"
-            >
-              Piloti più Scelti
-            </Typography>
-            {popularRiders.length > 0 && currentTeams > 0 ? (
-              <List dense={isMobile}>
-                {popularRiders.slice(0, 5).map((rider, idx) => {
-                  const percentage = Math.round((rider.teamCount / currentTeams) * 100);
-
-                  return (
-                    <ListItem key={rider.riderId}>
-                      <ListItemAvatar>
-                        <Avatar sx={{ width: 32, height: 32, fontSize: '0.875rem' }}>
-                          {idx + 1}
-                        </Avatar>
-                      </ListItemAvatar>
-                      <ListItemText
-                        primary={rider.riderName}
-                        secondary={
-                          <Box>
-                            <LinearProgress
-                              variant="determinate"
-                              value={percentage}
-                              sx={{ mt: 1, height: 6 }}
-                            />
-                            <Typography
-                              variant="caption"
-                              sx={{ fontSize: isMobile ? '0.65rem' : '0.75rem' }}
-                            >
-                              {rider.teamCount}/{currentTeams} team ({percentage}%)
-                            </Typography>
-                          </Box>
-                        }
-                        primaryTypographyProps={{
-                          fontSize: isMobile ? '0.875rem' : '1rem'
-                        }}
-                      />
-                    </ListItem>
-                  );
-                })}
-              </List>
-            ) : (
-              <Typography variant="body2" color="text.secondary">
-                Nessun dato sui piloti più scelti.
-              </Typography>
-            )}
-          </CardContent>
-        </Card>
-      </Grid>
-
-      <Grid size={12}>
-        <Card>
-          <CardContent>
-            <Typography
-              variant={isMobile ? 'subtitle1' : 'h6'}
-              gutterBottom
-              fontWeight="bold"
-            >
-              Performance Media per Categoria
-            </Typography>
-            <Grid container spacing={2}>
-              {CATEGORIES.map(category => {
-                const stats = leagueData?.categoryStats?.[category] ?? EMPTY_CATEGORY_STATS;
-
-                return (
-                  <Grid key={category} size={{ xs: 12, sm: 4}}>
-                    <Paper sx={{ p: isMobile ? 1.5 : 2, textAlign: 'center' }}>
-                      <Typography
-                        variant="subtitle2"
-                        color="text.secondary"
-                        sx={{ fontSize: isMobile ? '0.75rem' : '0.875rem' }}
-                      >
-                        {categoryLabel(category)}
-                      </Typography>
-                      <Typography
-                        variant={isMobile ? 'h5' : 'h4'}
-                        color="primary"
-                      >
-                        {stats.avg.toFixed(1)}
-                      </Typography>
-                      <Typography
-                        variant="caption"
-                        display="block"
-                        sx={{ fontSize: isMobile ? '0.65rem' : '0.75rem' }}
-                      >
-                        Media punti
-                      </Typography>
-                      <Box display="flex" justifyContent="space-around" mt={1}>
-                        <Box>
-                          <Typography variant="caption" color="text.secondary">Min</Typography>
-                          <Typography variant="body2">{stats.min}</Typography>
-                        </Box>
-                        <Box>
-                          <Typography variant="caption" color="text.secondary">Max</Typography>
-                          <Typography variant="body2">{stats.max}</Typography>
-                        </Box>
-                      </Box>
-                    </Paper>
-                  </Grid>
-                );
-              })}
+      <Grid container spacing={2}>
+        {stats.winners.length > 0 && (
+          <>
+            <Grid size={{ xs: 12, md: 6 }}>
+              <TeamWins teams={stats.teams} userId={userId} />
             </Grid>
-          </CardContent>
-        </Card>
+            <Grid size={{ xs: 12, md: 6 }}>
+              {/* La scheda delle formazioni ha solo le gare della stagione in corso */}
+              <RoundWinners key={season} winners={stats.winners} onOpenRace={season === currentSeason ? onOpenRace : undefined} />
+            </Grid>
+          </>
+        )}
+        <Grid size={12}>
+          <StatCard title="Piloti migliori" icon={<SportsMotorsports color="secondary" />}>
+            <TopRiders riders={stats.riders} showTeam />
+          </StatCard>
+        </Grid>
+        <Grid size={12}>
+          <CategoryAverages teams={stats.teams} userId={userId} />
+        </Grid>
       </Grid>
-    </Grid>
+    </Box>
   );
 }

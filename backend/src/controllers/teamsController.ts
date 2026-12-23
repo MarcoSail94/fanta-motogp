@@ -3,6 +3,7 @@ import { Response } from 'express';
 import { PrismaClient, Category, RiderType } from '@prisma/client';
 import { validationResult } from 'express-validator';
 import { AuthRequest } from '../middleware/auth';
+import { loadUserStats } from '../services/fantaStatsService';
 import { checkLeagueReadAccess } from '../services/leagueAccess';
 import { calculateTotalPoints, loadLeagueStandings, seasonScoresWhere } from '../services/standingsService';
 
@@ -84,6 +85,16 @@ export const getMyTeams = async (req: AuthRequest, res: Response) => {
   } catch (error) {
     console.error('Errore recupero team:', error);
     res.status(500).json({ error: 'Errore nel recupero dei team' });
+  }
+};
+
+// GET /api/teams/my-stats - Le mie statistiche, in tutte le leghe e le stagioni
+export const getMyStats = async (req: AuthRequest, res: Response) => {
+  try {
+    res.json(await loadUserStats(prisma, req.userId!));
+  } catch (error) {
+    console.error('Errore recupero statistiche utente:', error);
+    res.status(500).json({ error: 'Errore nel recupero delle statistiche' });
   }
 };
 

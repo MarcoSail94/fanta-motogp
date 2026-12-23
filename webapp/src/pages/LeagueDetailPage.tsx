@@ -1,7 +1,7 @@
 // webapp/src/pages/LeagueDetailPage.tsx
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Box, Button, CircularProgress, Grid, useMediaQuery, useTheme } from '@mui/material';
 import { EmojiEvents, Groups, SportsMotorsports, Timer } from '@mui/icons-material';
 import { isPast } from 'date-fns';
@@ -29,6 +29,8 @@ export default function LeagueDetailPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { notify } = useNotification();
+  const queryClient = useQueryClient();
+  const tabsTop = useRef<HTMLDivElement>(null);
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
   const isTablet = useMediaQuery(theme.breakpoints.down('md'));
@@ -128,6 +130,18 @@ export default function LeagueDetailPage() {
     notify('Codice lega copiato negli appunti!', 'success');
   };
 
+  const handleRefresh = () => {
+    // Cambiano solo con una nuova giornata: non seguono l'aggiornamento automatico ogni 30 secondi
+    queryClient.invalidateQueries({ queryKey: queryKeys.leagues.statsRoot });
+    forceRefresh();
+  };
+
+  const handleOpenRace = (raceId: string) => {
+    setSelectedRaceId(raceId);
+    setSelectedTab(1);
+    tabsTop.current?.scrollIntoView();
+  };
+
   return (
     <Box sx={{ pb: isMobile ? 2 : 0 }}>
       <LeagueHeader
@@ -136,7 +150,7 @@ export default function LeagueDetailPage() {
         teamCount={teamCount}
         isMobile={isMobile}
         onShareCode={handleShareCode}
-        onRefresh={forceRefresh}
+        onRefresh={handleRefresh}
       />
 
       <Grid container spacing={2} sx={{ mb: 2 }}>
@@ -211,6 +225,8 @@ export default function LeagueDetailPage() {
         </Alert>
       )}
 
+      {/* La barra delle schede resta attaccata in alto: per tornare all'inizio serve un punto fermo */}
+      <Box ref={tabsTop} sx={{ scrollMarginTop: 76 }} />
       <LeagueTabs value={selectedTab} onChange={setSelectedTab} isAdmin={league.isAdmin} isMobile={isMobile} />
 
       <LeagueTabPanel value={selectedTab} index={0}>
@@ -236,7 +252,7 @@ export default function LeagueDetailPage() {
       </LeagueTabPanel>
 
       <LeagueTabPanel value={selectedTab} index={2}>
-        <LeagueStatsTab leagueData={leagueData} league={league} isMobile={isMobile} />
+        <LeagueStatsTab leagueId={leagueId!} userId={user?.id} onOpenRace={handleOpenRace} />
       </LeagueTabPanel>
 
       {league.isAdmin && (

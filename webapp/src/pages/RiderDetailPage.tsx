@@ -29,6 +29,7 @@ import { EmojiEvents, Flag, Groups, Insights, SportsMotorsports, Timer, Trending
 import { MetricTile } from '../components/ui/MetricTile';
 import { categoryLabel } from '../utils/categories';
 import { RiderSeasonChart, STATUS_LABELS, type SeasonRound } from '../components/rider/RiderSeasonChart';
+import { decimal } from '../utils/numbers';
 import { shortRaceName } from '../utils/raceNames';
 import { riderPhoto } from '../utils/riderPhoto';
 
@@ -87,9 +88,6 @@ const categoryColors: Record<string, string> = {
   MOTO2: '#FF6B00',
   MOTO3: '#2979FF',
 };
-
-const decimal = (value: number | null, digits = 1) =>
-  value === null ? '–' : value.toLocaleString('it-IT', { minimumFractionDigits: 0, maximumFractionDigits: digits });
 
 const signed = (value: number | null) =>
   value === null ? '–' : `${value > 0 ? '+' : value < 0 ? '−' : ''}${decimal(Math.abs(value))}`;

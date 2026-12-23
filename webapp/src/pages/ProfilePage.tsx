@@ -22,7 +22,6 @@ import {
   DialogActions,
   Stack,
   Chip,
-  LinearProgress,
   IconButton,
   InputAdornment,
 } from '@mui/material';
@@ -33,9 +32,7 @@ import {
   Cancel,
   EmojiEvents,
   Groups,
-  SportsMotorsports,
-  TrendingUp,
-  Timeline,
+  Insights,
   AttachMoney,
   CalendarToday,
   CheckCircle,
@@ -55,20 +52,9 @@ import api from '../services/api';
 import { EmptyState } from '../components/ui/EmptyState';
 import { MetricTile } from '../components/ui/MetricTile';
 import { PageHeader } from '../components/ui/PageHeader';
+import { MyStatsCard } from '../components/profile/MyStatsCard';
 import { ReminderSettings } from '../components/profile/ReminderSettings';
-
-interface UserStats {
-  totalTeams: number;
-  totalLeagues: number;
-  totalPoints: number;
-  bestPosition: number;
-  gamesPlayed: number;
-  winRate: number;
-  averagePointsPerRace: number;
-  favoriteCategory: string;
-  totalWins: number;
-  totalPodiums: number;
-}
+import { decimal } from '../utils/numbers';
 
 export default function ProfilePage() {
   const { user, logout, updateUser } = useAuth();
@@ -103,7 +89,7 @@ export default function ProfilePage() {
   });
 
   // Query statistiche
-  const { data: statsData, isLoading: loadingStats, isError: statsError } = useQuery({
+  const { data: stats, isLoading: loadingStats } = useQuery({
     queryKey: queryKeys.auth.stats,
     queryFn: getMyStats
   });
@@ -168,20 +154,14 @@ export default function ProfilePage() {
     return <Alert severity="error">Errore nel caricamento del profilo.</Alert>;
   }
 
-  const stats: UserStats = statsData?.stats || {
-    totalTeams: 0,
-    totalLeagues: 0,
-    totalPoints: 0,
-    bestPosition: 0,
-    gamesPlayed: 0,
-    winRate: 0,
-    averagePointsPerRace: 0,
-    favoriteCategory: 'MOTOGP',
-    totalWins: 0,
-    totalPodiums: 0
-  };
-
   const profileUser = profileData?.user || user;
+
+  const badges = !stats ? [] : [
+    { label: 'Campione', value: `x${stats.titles}`, earned: stats.titles > 0, icon: <EmojiEvents sx={{ color: '#FFD700', fontSize: 40 }} /> },
+    { label: 'Giornate vinte', value: `x${stats.wins}`, earned: stats.wins > 0, icon: <WorkspacePremium sx={{ color: '#FFD700', fontSize: 40 }} /> },
+    { label: 'Podi', value: `x${stats.podiums}`, earned: stats.podiums > 0, icon: <EmojiEvents sx={{ color: '#C0C0C0', fontSize: 40 }} /> },
+    { label: 'Veterano', value: '10+ GP', earned: stats.races >= 10, icon: <Star sx={{ color: '#CD7F32', fontSize: 40 }} /> },
+  ].filter(badge => badge.earned);
 
   return (
     <Box>
@@ -198,16 +178,39 @@ export default function ProfilePage() {
 
       <Grid container spacing={2} sx={{ mb: 3 }}>
         <Grid size={{ xs: 6, md: 3 }}>
-          <MetricTile label="Team" value={stats.totalTeams} helper="attivi" icon={<SportsMotorsports />} />
+          <MetricTile
+            label="Leghe"
+            value={stats?.leagues ?? '–'}
+            helper={stats && (stats.teams === 1 ? '1 squadra' : `${stats.teams} squadre`)}
+            icon={<Groups />}
+            tone="secondary"
+          />
         </Grid>
         <Grid size={{ xs: 6, md: 3 }}>
-          <MetricTile label="Leghe" value={stats.totalLeagues} helper="iscritte" icon={<Groups />} tone="secondary" />
+          <MetricTile
+            label="Giornate vinte"
+            value={stats?.wins ?? '–'}
+            helper={stats && `su ${stats.rounds}`}
+            icon={<EmojiEvents />}
+            tone="warning"
+          />
         </Grid>
         <Grid size={{ xs: 6, md: 3 }}>
-          <MetricTile label="Punti" value={stats.totalPoints} helper="totali" icon={<EmojiEvents />} tone="warning" />
+          <MetricTile
+            label="Media punti"
+            value={decimal(stats?.average ?? null)}
+            helper="a giornata"
+            icon={<Insights />}
+          />
         </Grid>
         <Grid size={{ xs: 6, md: 3 }}>
-          <MetricTile label="Miglior piazzamento" value={stats.bestPosition ? `#${stats.bestPosition}` : '-'} helper="classifica" icon={<WorkspacePremium />} tone="success" />
+          <MetricTile
+            label="Miglior piazzamento"
+            value={stats?.bestSeason ? `${stats.bestSeason.position}°` : '–'}
+            helper={stats?.bestSeason && `su ${stats.bestSeason.teamsCount}, nel ${stats.bestSeason.season}`}
+            icon={<WorkspacePremium />}
+            tone="success"
+          />
         </Grid>
       </Grid>
 
@@ -346,7 +349,7 @@ export default function ProfilePage() {
               <Typography variant="h6" gutterBottom>
                 Badge e Riconoscimenti
               </Typography>
-              {stats.totalWins === 0 && stats.totalPodiums === 0 && stats.gamesPlayed < 10 ? (
+              {badges.length === 0 ? (
                 <EmptyState
                   icon={<WorkspacePremium sx={{ fontSize: 46 }} />}
                   title="Badge in arrivo"
@@ -354,45 +357,15 @@ export default function ProfilePage() {
                 />
               ) : (
                 <Grid container spacing={2}>
-                  {stats.totalWins > 0 && (
-                    <Grid size={{ xs: 4}}>
+                  {badges.map(({ label, value, icon }) => (
+                    <Grid key={label} size={{ xs: 4 }}>
                       <Box textAlign="center">
-                        <WorkspacePremium sx={{ color: '#FFD700', fontSize: 40 }} />
-                        <Typography variant="caption" display="block">
-                          Vincitore
-                        </Typography>
-                        <Typography variant="body2" fontWeight="bold">
-                          x{stats.totalWins}
-                        </Typography>
+                        {icon}
+                        <Typography variant="caption" display="block">{label}</Typography>
+                        <Typography variant="body2" fontWeight="bold">{value}</Typography>
                       </Box>
                     </Grid>
-                  )}
-                  {stats.totalPodiums > 0 && (
-                    <Grid size={{ xs: 4}}>
-                      <Box textAlign="center">
-                        <EmojiEvents sx={{ color: '#C0C0C0', fontSize: 40 }} />
-                        <Typography variant="caption" display="block">
-                          Podio
-                        </Typography>
-                        <Typography variant="body2" fontWeight="bold">
-                          x{stats.totalPodiums}
-                        </Typography>
-                      </Box>
-                    </Grid>
-                  )}
-                  {stats.gamesPlayed >= 10 && (
-                    <Grid size={{ xs: 4}}>
-                      <Box textAlign="center">
-                        <Star sx={{ color: '#CD7F32', fontSize: 40 }} />
-                        <Typography variant="caption" display="block">
-                          Veterano
-                        </Typography>
-                        <Typography variant="body2" fontWeight="bold">
-                          10+ GP
-                        </Typography>
-                      </Box>
-                    </Grid>
-                  )}
+                  ))}
                 </Grid>
               )}
             </CardContent>
@@ -401,79 +374,7 @@ export default function ProfilePage() {
 
         {/* Colonna Destra - Statistiche e Impostazioni */}
         <Grid size={{ xs: 12, md: 8}}>
-          {/* Card Statistiche */}
-          <Card sx={{ mb: 3 }}>
-            <CardContent>
-              <Typography variant="h6" gutterBottom>
-                Le Tue Statistiche
-              </Typography>
-
-              {loadingStats ? (
-                <Box display="flex" justifyContent="center" py={5}>
-                  <CircularProgress size={28} />
-                </Box>
-              ) : statsError ? (
-                <Alert severity="warning">
-                  Statistiche temporaneamente non disponibili.
-                </Alert>
-              ) : (
-                <>
-                  <Grid container spacing={3}>
-                    <Grid size={{ xs: 6, sm: 4}}>
-                      <MetricTile label="Punti totali" value={stats.totalPoints} icon={<EmojiEvents />} />
-                    </Grid>
-
-                    <Grid size={{ xs: 12, sm: 4}}>
-                      <MetricTile label="Miglior posizione" value={stats.bestPosition ? `#${stats.bestPosition}` : '-'} icon={<WorkspacePremium />} tone="success" />
-                    </Grid>
-
-                    <Grid size={{ xs: 12, sm: 4}}>
-                      <MetricTile label="Team attivi" value={stats.totalTeams} icon={<Groups />} tone="warning" />
-                    </Grid>
-
-                    <Grid size={{ xs: 12, sm: 4}}>
-                      <MetricTile label="Leghe attive" value={stats.totalLeagues} icon={<SportsMotorsports />} tone="info" />
-                    </Grid>
-
-                    <Grid size={{ xs: 12, sm: 4}}>
-                      <MetricTile label="Gare giocate" value={stats.gamesPlayed} icon={<Timeline />} tone="error" />
-                    </Grid>
-
-                    <Grid size={{ xs: 12, sm: 4}}>
-                      <MetricTile label="Win rate" value={`${stats.winRate}%`} icon={<TrendingUp />} tone="secondary" />
-                    </Grid>
-                  </Grid>
-
-                  <Box mt={3}>
-                    <Typography variant="subtitle2" gutterBottom>
-                      Media Punti per Gara
-                    </Typography>
-                    <Box display="flex" alignItems="center" gap={2}>
-                      <LinearProgress
-                        variant="determinate"
-                        value={Math.min(100, (stats.averagePointsPerRace / 100) * 100)}
-                        sx={{ flexGrow: 1, height: 8, borderRadius: 4 }}
-                      />
-                      <Typography variant="body2" fontWeight="bold">
-                        {stats.averagePointsPerRace.toFixed(1)}
-                      </Typography>
-                    </Box>
-                  </Box>
-
-                  <Box mt={2}>
-                    <Typography variant="subtitle2" gutterBottom>
-                      Categoria Preferita
-                    </Typography>
-                    <Chip
-                      label={stats.favoriteCategory}
-                      color="primary"
-                      sx={{ mt: 1 }}
-                    />
-                  </Box>
-                </>
-              )}
-            </CardContent>
-          </Card>
+          <MyStatsCard stats={stats} isLoading={loadingStats} />
 
           <ReminderSettings />
 

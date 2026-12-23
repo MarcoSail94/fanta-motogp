@@ -19,6 +19,8 @@ export const queryKeys = {
     lineupsRoot: ['leagueRaceLineups'] as const,
     detail: (leagueId?: string) => ['league', leagueId] as const,
     lineups: (leagueId?: string, raceId?: string | null) => ['leagueRaceLineups', leagueId, raceId] as const,
+    statsRoot: ['leagueStats'] as const,
+    stats: (leagueId?: string, season?: number | null) => ['leagueStats', leagueId, season ?? 'latest'] as const,
     seasonsRoot: ['leagueSeasons'] as const,
     seasons: (leagueId?: string) => ['leagueSeasons', leagueId] as const,
     seasonArchive: (leagueId?: string, season?: number) => ['leagueSeasons', leagueId, season] as const,

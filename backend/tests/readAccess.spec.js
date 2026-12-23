@@ -109,7 +109,7 @@ describe('private leagues', () => {
 
   it('finds the league reads to check', () => {
     expect(leagueReads).toEqual(expect.arrayContaining([
-      '/:id', '/:id/standings', '/:id/seasons', '/:id/seasons/:season',
+      '/:id', '/:id/standings', '/:id/stats', '/:id/seasons', '/:id/seasons/:season',
       '/:id/race/:raceId/lineups', '/web/:id/race/:raceId/lineups'
     ]));
   });

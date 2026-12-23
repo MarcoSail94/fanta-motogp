@@ -1,5 +1,6 @@
 // webapp/src/services/api.ts
 import axios from 'axios';
+import type { LeagueStats, MyStats } from '../types';
 
 const BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
@@ -210,8 +211,14 @@ export const getLatestRaceScoresStatus = async () => {
 };
 
 // Stats
-export const getMyStats = async () => {
-  const response = await api.get('/stats/my-stats');
+export const getMyStats = async (): Promise<MyStats> => {
+  const response = await api.get('/teams/my-stats');
+  return response.data;
+};
+
+// Senza stagione: quella in corso, o l'ultima giocata finché la nuova non parte
+export const getLeagueStats = async (leagueId: string, season?: number): Promise<LeagueStats> => {
+  const response = await api.get(`/leagues/${leagueId}/stats`, { params: { season } });
   return response.data;
 };
 

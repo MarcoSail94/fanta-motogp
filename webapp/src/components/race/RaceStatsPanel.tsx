@@ -30,6 +30,8 @@ import {
   WorkspacePremium,
 } from '@mui/icons-material';
 import { categoryLabel } from '../../utils/categories';
+import { decimal } from '../../utils/numbers';
+import { Fact, StatCard } from '../ui/StatCard';
 
 export interface CategoryRaceStats {
   starters: number;
@@ -124,9 +126,6 @@ interface RiderPick {
 
 const MEDALS = ['#FFD700', '#C0C0C0', '#CD7F32'];
 
-const decimal = (value: number, digits = 1) =>
-  value.toLocaleString('it-IT', { minimumFractionDigits: 0, maximumFractionDigits: digits });
-
 const signedPoints = (value: number) => (value < 0 ? `−${Math.abs(value)}` : `${value}`);
 
 const gapText = (entry: CategoryRaceStats['podium'][number]) => {
@@ -150,18 +149,6 @@ const lineupsText = (lineups: number, chosen: number) => {
   if (chosen === 0) return `${total}, ${lineups === 1 ? 'ripetuta' : 'tutte ripetute'} in automatico.`;
   return `${total}: ${chosen} ${chosen === 1 ? 'scelta' : 'scelte'} a mano, le altre ripetute in automatico.`;
 };
-
-function StatCard({ title, icon, children }: { title: string; icon: ReactNode; children: ReactNode }) {
-  return (
-    <Paper sx={{ p: 2, height: '100%' }}>
-      <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1.5 }}>
-        {icon}
-        <Typography fontWeight={900}>{title}</Typography>
-      </Stack>
-      {children}
-    </Paper>
-  );
-}
 
 function RiderLink({ riderId, name }: { riderId: string; name: string }) {
   return (
@@ -264,15 +251,6 @@ function ConditionsCard({ conditions }: { conditions: NonNullable<CategoryRaceSt
         ))}
       </Grid>
     </StatCard>
-  );
-}
-
-function Fact({ value, label }: { value: ReactNode; label: string }) {
-  return (
-    <Box>
-      <Typography variant="h6" fontWeight={900} lineHeight={1.15}>{value}</Typography>
-      <Typography variant="caption" color="text.secondary">{label}</Typography>
-    </Box>
   );
 }
 

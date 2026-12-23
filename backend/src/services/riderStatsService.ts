@@ -51,7 +51,7 @@ export interface RoundRow {
   points: number;
 }
 
-const average = (values: number[]) =>
+export const average = (values: number[]) =>
   values.length > 0 ? Math.round((values.reduce((sum, value) => sum + value, 0) / values.length) * 10) / 10 : null;
 
 // Classificato = ha finito: i risultati più vecchi hanno anche ritirati con una posizione (es. 27° e DNF)

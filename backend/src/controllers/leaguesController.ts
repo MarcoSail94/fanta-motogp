@@ -4,6 +4,7 @@ import { PrismaClient } from '@prisma/client';
 import { validationResult } from 'express-validator';
 import crypto from 'crypto';
 import { AuthRequest } from '../middleware/auth';
+import { loadLeagueStats } from '../services/fantaStatsService';
 import { checkLeagueReadAccess } from '../services/leagueAccess';
 import { buildLeagueStandings, keepSeasonScores, loadLeagueStandings, seasonScoresWhere } from '../services/standingsService';
 import { archiveLeagueSeason, resolveActiveSeason, SeasonArchiveError } from '../services/seasonArchiveService';
@@ -394,6 +395,22 @@ export const getLeagueStandings = async (req: AuthRequest, res: Response) => {
   } catch (error) {
     console.error('Errore recupero classifica:', error);
     res.status(500).json({ error: 'Errore nel recupero della classifica' });
+  }
+};
+
+// GET /api/leagues/:id/stats?season=2026 - Statistiche della lega in una stagione
+export const getLeagueStats = async (req: AuthRequest, res: Response) => {
+  const { id } = req.params;
+  const season = parseInt(String(req.query.season), 10);
+
+  try {
+    const denied = await checkLeagueReadAccess(prisma, id, req.userId);
+    if (denied) return res.status(denied.status).json({ error: denied.error });
+
+    res.json(await loadLeagueStats(prisma, id, season));
+  } catch (error) {
+    console.error('Errore recupero statistiche lega:', error);
+    res.status(500).json({ error: 'Errore nel recupero delle statistiche della lega' });
   }
 };
 

@@ -42,6 +42,7 @@ router.use(authenticate);
 
 // Routes
 router.get('/my-teams', teamsController.getMyTeams);
+router.get('/my-stats', teamsController.getMyStats);
 router.get('/my-team/:leagueId', teamsController.getMyTeamInLeague);
 router.get('/:id', teamIdValidation, teamsController.getTeamById);
 router.get('/:id/standings', teamIdValidation, teamsController.getTeamStandings);

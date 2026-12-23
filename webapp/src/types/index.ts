@@ -64,6 +64,93 @@ export interface RoundSummary {
   worstPick: RiderPick | null;
 }
 
+// Piloti con la media punti più bassa, per categoria
+export interface TopRiders {
+  // Giornate in campo necessarie per comparire
+  minRounds: number;
+  byCategory: Array<{
+    category: Category;
+    riders: Array<{ riderId: string | null; name: string; teamName: string; rounds: number; average: number }>;
+  }>;
+}
+
+export interface RoundWinner {
+  raceId: string;
+  name: string;
+  round: number;
+  points: number;
+  // Più di una a pari merito: allora non c'è un vantaggio sul secondo
+  teams: Array<{ teamId: string; teamName: string }>;
+  margin: number | null;
+}
+
+export interface LeagueTeamStats {
+  teamId: string;
+  teamName: string;
+  userId: string;
+  userName: string;
+  rounds: number;
+  wins: number;
+  average: number;
+  best: number | null;
+  worst: number | null;
+  byCategory: Record<Category, number | null>;
+}
+
+export interface LeagueStats {
+  season: number | null;
+  seasons: number[];
+  currentSeason: number;
+  stats: {
+    roundsPlayed: number;
+    winners: RoundWinner[];
+    teams: LeagueTeamStats[];
+    riders: TopRiders;
+  } | null;
+}
+
+export interface MySeason {
+  leagueId: string;
+  leagueName: string;
+  season: number;
+  position: number | null;
+  teamsCount: number;
+  points: number | null;
+  rounds: number;
+  wins: number;
+  average: number;
+  isFinal: boolean;
+}
+
+export interface MyRoundRecord {
+  raceId: string;
+  name: string;
+  season: number;
+  leagueName: string;
+  points: number;
+  position: number;
+  teamsCount: number;
+}
+
+// Statistiche dell'utente in tutte le leghe e le stagioni
+export interface MyStats {
+  leagues: number;
+  teams: number;
+  rounds: number;
+  races: number;
+  wins: number;
+  podiums: number;
+  titles: number;
+  average: number | null;
+  bestSeason: MySeason | null;
+  bestRound: MyRoundRecord | null;
+  worstRound: MyRoundRecord | null;
+  // Punti in meno degli avversari a giornata; null senza avversari con una formazione
+  categories: Array<{ category: Category; advantage: number | null }>;
+  riders: TopRiders;
+  seasons: MySeason[];
+}
+
 export interface CancelledSession {
   category: Category;
   session: SessionType;
