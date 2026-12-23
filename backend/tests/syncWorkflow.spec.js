@@ -45,8 +45,8 @@ beforeAll(done => {
   process.env.CRON_SECRET = SECRET;
   jest.spyOn(console, 'log').mockImplementation(() => {});
   // Nessuna chiamata vera all'API della MotoGP
-  for (const method of Object.getOwnPropertyNames(Object.getPrototypeOf(motogpApi))) {
-    if (method !== 'constructor') jest.spyOn(motogpApi, method).mockResolvedValue(true);
+  for (const method of Object.keys(motogpApi)) {
+    jest.spyOn(motogpApi, method).mockResolvedValue(true);
   }
   server = app.listen(0, '127.0.0.1', done);
 });
