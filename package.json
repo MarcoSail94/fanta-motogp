@@ -7,13 +7,15 @@
     "dev": "nodemon backend/src/server.ts",
     "start": "node backend/dist/server.js",
     "build:frontend": "cd webapp && npm install && npm run build",
-    "build:backend": "npx prisma migrate deploy --schema=./backend/prisma/schema.prisma && npx prisma generate --schema=./backend/prisma/schema.prisma && tsc --project backend/tsconfig.json",
+    "build:backend": "npm run prisma:generate && tsc --project backend/tsconfig.json",
     "vercel-build": "npm run build:frontend && npm run build:backend",
     "prisma:generate": "npx prisma generate --schema=./backend/prisma/schema.prisma",
     "prisma:migrate": "npx prisma migrate dev --schema=./backend/prisma/schema.prisma",
+    "prisma:deploy": "npx prisma migrate deploy --schema=./backend/prisma/schema.prisma",
     "prisma:studio": "npx prisma studio --schema=./backend/prisma/schema.prisma",
     "prisma:seed": "ts-node backend/prisma/seed.ts",
     "test": "jest",
+    "typecheck": "tsc --project backend/tsconfig.check.json",
     "lint": "eslint backend/src/**/*.ts"
   },
   "keywords": [

@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "noUnusedLocals": true,
+    "rootDir": ".."
+  },
+  "include": ["src/**/*", "scripts/**/*", "prisma/**/*.ts", "../api/**/*"]
+}

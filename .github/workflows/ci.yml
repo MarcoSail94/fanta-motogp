@@ -1,0 +1,77 @@
+# A ogni push: test, tipi, build della webapp e migrazioni allineate allo schema.
+# Usa solo un database vuoto creato al momento: niente segreti, niente produzione.
+name: Controlli
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+# Un nuovo push sullo stesso ramo ferma i controlli di quello precedente
+concurrency:
+  group: controlli-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: controlli
+          POSTGRES_PASSWORD: controlli
+          POSTGRES_DB: controlli
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U controlli"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Installazione
+        run: npm ci
+      - name: Client del database
+        run: npm run prisma:generate
+      - name: Tipi
+        run: npm run typecheck
+      - name: Test
+        run: npm test
+      - name: Le migrazioni ricostruiscono da zero lo schema attuale
+        env:
+          DATABASE_URL: postgresql://controlli:controlli@localhost:5432/controlli
+          DIRECT_URL: postgresql://controlli:controlli@localhost:5432/controlli
+        run: |
+          npm run prisma:deploy
+          npx prisma migrate diff --from-url "$DIRECT_URL" --to-schema-datamodel backend/prisma/schema.prisma --exit-code
+
+  webapp:
+    name: Webapp
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: webapp
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: webapp/package-lock.json
+      - name: Installazione
+        run: npm ci
+      - name: Tipi
+        run: npm run typecheck
+      - name: Build
+        run: npm run build

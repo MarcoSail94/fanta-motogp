@@ -1,10 +1,6 @@
-const fs = require('node:fs');
-const path = require('node:path');
-const Module = require('node:module');
 const express = require('express');
 const jwt = require('jsonwebtoken');
-const ts = require('typescript');
-const prismaPackage = require('@prisma/client');
+const { createLoader } = require('./helpers/loadTypeScript');
 
 const PRIVATE = '11111111-1111-4111-8111-111111111111';
 const PUBLIC = '22222222-2222-4222-8222-222222222222';
@@ -79,27 +75,9 @@ const fakePrisma = {
   team: { findUnique: findTeam, findFirst: findTeam, findMany: list('team') }
 };
 
-// Carica le route vere con i loro controller e servizi: è finto solo il database
-const loaded = new Map();
-const loadTypeScriptModule = filename => {
-  if (loaded.has(filename)) return loaded.get(filename);
-  const { outputText } = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
-    compilerOptions: { esModuleInterop: true, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2016 },
-    fileName: filename
-  });
-  const compiledModule = new Module(filename, module);
-  compiledModule.filename = filename;
-  compiledModule.paths = Module._nodeModulePaths(path.dirname(filename));
-  compiledModule.require = id => {
-    if (id === '@prisma/client') return { ...prismaPackage, PrismaClient: function PrismaClient() { return fakePrisma; } };
-    return id.startsWith('.') ? loadTypeScriptModule(path.resolve(path.dirname(filename), `${id}.ts`)) : require(id);
-  };
-  compiledModule._compile(outputText, filename);
-  loaded.set(filename, compiledModule.exports);
-  return compiledModule.exports;
-};
+const load = createLoader(fakePrisma);
 const routers = Object.fromEntries(['leagues', 'teams', 'lineups', 'riders'].map(name =>
-  [name, loadTypeScriptModule(path.resolve(__dirname, `../src/routes/${name}.ts`)).default]
+  [name, load(`routes/${name}.ts`).default]
 ));
 
 let server;
