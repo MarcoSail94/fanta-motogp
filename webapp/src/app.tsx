@@ -1,6 +1,6 @@
 // webapp/src/App.tsx
-import React, { useState, useEffect } from 'react';
-import { Routes, Route, Navigate, Outlet, useNavigate, useLocation, Link as RouterLink } from 'react-router-dom';
+import { Suspense, useState, useEffect } from 'react';
+import { Routes, Route, Navigate, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from './contexts/AuthContext';
 
 // Components & Pages
@@ -17,24 +17,46 @@ import {
   ChevronLeft
 } from '@mui/icons-material';
 
-import LoginPage from './pages/LoginPage';
-import RegisterPage from './pages/RegisterPage';
-import HomePage from './pages/HomePage';
-import TeamsPage from './pages/TeamsPage';
-import LeaguesPage from './pages/LeaguesPage';
-import RidersPage from './pages/RidersPage';
-import RaceCalendarPage from './pages/RaceCalendarPage';
-import ProfilePage from './pages/ProfilePage';
-import EditTeamPage from './pages/EditTeamPage';
-import LineupPage from './pages/LineupPage';
-import CreateTeamPage from './pages/CreateTeamPage';
-import CreateLeaguePage from './pages/CreateLeaguePage';
-import LeagueDetailPage from './pages/LeagueDetailPage';
-import RaceDetailPage from './pages/RaceDetailPage';
-import RiderDetailPage from './pages/RiderDetailPage';
-import AdminDashboard from './pages/admin/AdminDashboard';
+import { PageErrorBoundary } from './components/PageErrorBoundary';
+import { lazyPage } from './utils/lazyPage';
+
+const LoginPage = lazyPage(() => import('./pages/LoginPage'));
+const RegisterPage = lazyPage(() => import('./pages/RegisterPage'));
+const HomePage = lazyPage(() => import('./pages/HomePage'));
+const TeamsPage = lazyPage(() => import('./pages/TeamsPage'));
+const LeaguesPage = lazyPage(() => import('./pages/LeaguesPage'));
+const RidersPage = lazyPage(() => import('./pages/RidersPage'));
+const RaceCalendarPage = lazyPage(() => import('./pages/RaceCalendarPage'));
+const ProfilePage = lazyPage(() => import('./pages/ProfilePage'));
+const EditTeamPage = lazyPage(() => import('./pages/EditTeamPage'));
+const LineupPage = lazyPage(() => import('./pages/LineupPage'));
+const CreateTeamPage = lazyPage(() => import('./pages/CreateTeamPage'));
+const CreateLeaguePage = lazyPage(() => import('./pages/CreateLeaguePage'));
+const LeagueDetailPage = lazyPage(() => import('./pages/LeagueDetailPage'));
+const RaceDetailPage = lazyPage(() => import('./pages/RaceDetailPage'));
+const RiderDetailPage = lazyPage(() => import('./pages/RiderDetailPage'));
+const AdminDashboard = lazyPage(() => import('./pages/admin/AdminDashboard'));
 
 const DRAWER_WIDTH = 240;
+
+// Le pagine si scaricano quando si aprono: nel frattempo il menu resta al suo posto
+function PageOutlet() {
+  const { pathname } = useLocation();
+
+  return (
+    <PageErrorBoundary path={pathname}>
+      <Suspense
+        fallback={
+          <Box display="flex" justifyContent="center" alignItems="center" minHeight={400}>
+            <CircularProgress />
+          </Box>
+        }
+      >
+        <Outlet />
+      </Suspense>
+    </PageErrorBoundary>
+  );
+}
 
 function MainLayout() {
   const { user, logout } = useAuth();
@@ -214,7 +236,7 @@ function MainLayout() {
             </Toolbar>
           </AppBar>
         )}
-        <Outlet />
+        <PageOutlet />
       </Box>
 
       {/* Mobile Bottom Navigation */}
@@ -275,7 +297,7 @@ function MainLayout() {
 }
 
 function AuthLayout() {
-    return <Outlet />;
+    return <PageOutlet />;
 }
 
 function App() {
