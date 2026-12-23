@@ -38,18 +38,7 @@ api.interceptors.response.use(
 );
 
 
-// Auth
-export const login = (data: any) => api.post('/auth/login', data);
-export const register = (data: any) => api.post('/auth/register', data);
 export const getProfile = () => api.get('/auth/profile');
-export const updateProfile = async (data: { username?: string; email?: string }) => {
-  const response = await api.put('/auth/profile', data);
-  return response.data;
-};
-export const changePassword = async (data: { currentPassword: string; newPassword: string }) => {
-  const response = await api.post('/auth/change-password', data);
-  return response.data;
-};
 
 // Promemoria e notifiche
 export interface NotificationSettings {
@@ -230,7 +219,6 @@ export const getMyStats = async () => {
 export const getRiders = async (params?: {
   category?: 'MOTOGP' | 'MOTO2' | 'MOTO3';
   search?: string;
-  sortBy?: 'value' | 'points' | 'name';
   limit?: number;
 }) => {
   const response = await api.get('/riders/web', { params });
@@ -267,12 +255,6 @@ export const getLeagueRaceLineups = async (leagueId: string, raceId: string) => 
     return response.data;
 };
 
-// Admin / Sync
-export const getSyncStatus = async () => {
-  const response = await api.get('/sync/status');
-  return response.data;
-};
-
 export const syncRiders = async () => {
   const response = await api.post('/sync/riders', undefined, { timeout: LONG_OPERATION_TIMEOUT });
   return response.data;
@@ -281,11 +263,6 @@ export const syncRiders = async () => {
 // Senza anno il backend sincronizza la stagione in corso e, se già pubblicata, la successiva
 export const syncCalendar = async (year?: number) => {
   const response = await api.post('/sync/calendar', year ? { year } : {}, { timeout: LONG_OPERATION_TIMEOUT });
-  return response.data;
-};
-
-export const syncRaceResults = async (raceId: string) => {
-  const response = await api.post(`/sync/race-results/${raceId}`, undefined, { timeout: LONG_OPERATION_TIMEOUT });
   return response.data;
 };
 

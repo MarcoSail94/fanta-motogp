@@ -1,5 +1,5 @@
 // backend/src/controllers/teamsController.ts
-import { Request, Response } from 'express';
+import { Response } from 'express';
 import { PrismaClient, Category, RiderType } from '@prisma/client';
 import { validationResult } from 'express-validator';
 import { AuthRequest } from '../middleware/auth';

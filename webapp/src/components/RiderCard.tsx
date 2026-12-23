@@ -1,4 +1,3 @@
-import React from 'react';
 import { Card, CardActionArea, CardMedia, Typography, Box, Chip, Stack, Divider } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
 import { Euro, Speed, Star } from '@mui/icons-material';

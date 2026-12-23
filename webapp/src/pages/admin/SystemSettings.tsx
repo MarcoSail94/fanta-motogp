@@ -1,4 +1,3 @@
-import React from 'react';
 import { Box, Typography, Alert } from '@mui/material';
 
 export default function SystemSettings() {

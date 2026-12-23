@@ -331,19 +331,6 @@ export const getLatestRace = async (req: Request, res: Response) => {
   }
 };
 
-export const getLastCompletedRace = async (req: Request, res: Response) => {
-  const lastRace = await prisma.race.findFirst({
-    // Uso endDate
-    where: { endDate: { lt: new Date() } },
-    orderBy: { gpDate: 'desc' },
-  });
-  
-  if (!lastRace) {
-    return res.status(404).json({ message: "Nessuna gara completata trovata." });
-  }
-  return res.json(lastRace);
-};
-
 // GET /api/races/is-race-weekend
 export const checkIsRaceWeekend = async (req: Request, res: Response) => {
   try {

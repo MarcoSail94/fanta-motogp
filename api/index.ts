@@ -1,7 +1,6 @@
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
-import { PrismaClient } from '@prisma/client';
 
 // Import delle rotte
 import authRoutes from '../backend/src/routes/auth';
@@ -16,7 +15,6 @@ import notificationRoutes from '../backend/src/routes/notifications';
 dotenv.config();
 
 const app = express();
-const prisma = new PrismaClient();
 
 // Middleware
 app.use(cors());

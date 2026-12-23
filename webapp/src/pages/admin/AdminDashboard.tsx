@@ -86,7 +86,7 @@ export default function AdminDashboard() {
       </Grid>
 
       <Paper sx={{ width: '100%' }}>
-        <Tabs value={tabValue} onChange={(e, v) => setTabValue(v)} variant="scrollable" scrollButtons="auto">
+        <Tabs value={tabValue} onChange={(_, v) => setTabValue(v)} variant="scrollable" scrollButtons="auto">
           <Tab label="Risultati Gare" icon={<SportsScore />} iconPosition="start" />
           <Tab label="Sincronizzazione Dati" icon={<Sync />} iconPosition="start" />
           <Tab label="Gestione Leghe" icon={<EmojiEvents />} iconPosition="start" />

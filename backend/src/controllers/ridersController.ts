@@ -22,8 +22,6 @@ export const getRidersForWeb = async (req: Request, res: Response) => {
     const {
       category,
       search,
-      sortBy = 'value',
-      sortOrder = 'desc',
       page = 1,
       limit = 20
     } = req.query;
@@ -101,8 +99,6 @@ export const getRiders = async (req: Request, res: Response) => {
     const {
       category,
       search,
-      sortBy = 'value',
-      sortOrder = 'desc',
       page = 1,
       limit = 20
     } = req.query;
@@ -400,33 +396,3 @@ export const getRiderStats = async (req: Request, res: Response) => {
   }
 };
 
-// GET /api/riders/by-category/:category - Ottieni piloti per categoria
-export const getRidersByCategory = async (req: Request, res: Response) => {
-  const { category } = req.params;
-
-  if (!['MOTOGP', 'MOTO2', 'MOTO3'].includes(category)) {
-    return res.status(400).json({ error: 'Categoria non valida' });
-  }
-
-  try {
-    const riders = await prisma.rider.findMany({
-      where: {
-        category: category as any,
-        isActive: true,
-      },
-      orderBy: [
-        { value: 'desc' },
-        { number: 'asc' },
-      ],
-    });
-
-    res.json({
-      category,
-      riders,
-      total: riders.length,
-    });
-  } catch (error) {
-    console.error('Errore recupero piloti per categoria:', error);
-    res.status(500).json({ error: 'Errore nel recupero dei piloti' });
-  }
-};

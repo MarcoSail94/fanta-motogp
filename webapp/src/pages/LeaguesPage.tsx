@@ -318,7 +318,6 @@ export default function LeaguesPage() {
   const { notify } = useNotification();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
-  const isTablet = useMediaQuery(theme.breakpoints.down('md'));
   
   const [tabValue, setTabValue] = useState(0);
   const [joinDialogOpen, setJoinDialogOpen] = useState(false);
@@ -385,12 +384,6 @@ export default function LeaguesPage() {
       onClick: () => setJoinDialogOpen(true),
     },
   ];
-
-  const getGridColumns = () => {
-    if (isMobile) return 12;
-    if (isTablet) return 6;
-    return 4;
-  };
 
   return (
     <Box sx={{ 

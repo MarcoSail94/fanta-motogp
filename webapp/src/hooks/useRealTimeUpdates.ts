@@ -77,20 +77,20 @@ export function useRealTimeUpdates(config: RealTimeConfig = {}) {
       notify(`Deadline formazione in scadenza per ${event.detail.raceName}!`, 'warning');
     };
 
-    const handleLeagueUpdate = (event: CustomEvent) => {
+    const handleLeagueUpdate = () => {
       invalidateEndpoint('leagues');
     };
 
     // Aggiungi listener
     window.addEventListener('race-update', handleRaceUpdate as EventListener);
     window.addEventListener('lineup-deadline', handleLineupDeadline as EventListener);
-    window.addEventListener('league-update', handleLeagueUpdate as EventListener);
+    window.addEventListener('league-update', handleLeagueUpdate);
 
     return () => {
       clearInterval(interval);
       window.removeEventListener('race-update', handleRaceUpdate as EventListener);
       window.removeEventListener('lineup-deadline', handleLineupDeadline as EventListener);
-      window.removeEventListener('league-update', handleLeagueUpdate as EventListener);
+      window.removeEventListener('league-update', handleLeagueUpdate);
     };
   }, [enabled, pollingInterval, checkForUpdates, notify, invalidateEndpoint]);
 
